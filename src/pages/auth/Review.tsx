@@ -1,0 +1,186 @@
+import { useState } from 'react'
+import Button from '../../components/ui/Button'
+import ProgressSteps from '../../components/ProgressSteps'
+import type { AppFormData, Role } from '../../types'
+import { ROLE_LABELS } from '../../types'
+
+interface Props {
+  formData: AppFormData
+  onBack: () => void
+  onSubmit: () => void
+}
+
+function Field({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <div style={{ padding: '11px 0', borderBottom: '1px solid var(--border-subtle)' }}>
+      <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: 3 }}>
+        {label}
+      </div>
+      <div style={{ fontSize: 13.5, fontWeight: 500, color: 'var(--text-primary)', lineHeight: 1.5 }}>
+        {value || <span style={{ color: 'var(--text-muted)', fontStyle: 'italic', fontWeight: 400 }}>Not provided</span>}
+      </div>
+    </div>
+  )
+}
+
+export default function Review({ formData, onBack, onSubmit }: Props) {
+  const [loading, setLoading] = useState(false)
+  const role: Role = (formData.role as Role) ?? 'student'
+  const roleLabel = ROLE_LABELS[role]
+
+  const handleSubmit = async () => {
+    setLoading(true)
+    await new Promise(r => setTimeout(r, 1800))
+    setLoading(false)
+    onSubmit()
+  }
+
+  const academicRows = (() => {
+    if (role === 'doctor') return [
+      { label: 'Department',        value: formData.department },
+      { label: 'Academic Position', value: formData.academicPosition },
+    ]
+    if (role === 'ta') return [
+      { label: 'Department',        value: formData.department },
+      { label: 'Graduation Year',   value: formData.graduationYear },
+      { label: 'Current Position',  value: formData.taPosition },
+    ]
+    return [
+      { label: 'Department',        value: formData.department },
+      { label: 'Student ID',        value: formData.studentId },
+      { label: 'Project Role',      value: formData.projectRole === 'leader' ? 'Team Leader' : 'Team Member' },
+    ]
+  })()
+
+  return (
+    <div>
+      {/* Role badge */}
+      <div style={{ marginBottom: 10 }}>
+        <span style={{
+          display: 'inline-flex', alignItems: 'center', gap: 5,
+          fontSize: 11, fontWeight: 700, padding: '3px 11px', borderRadius: 20,
+          background: 'rgba(66,116,217,0.1)', color: 'var(--brand-blue)',
+          border: '1px solid rgba(66,116,217,0.2)',
+        }}>
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/>
+          </svg>
+          {roleLabel}
+        </span>
+      </div>
+
+      <ProgressSteps current="register-review" />
+
+      <div style={{ marginBottom: 22 }}>
+        <h1 className="font-display" style={{ fontSize: 22, fontWeight: 800, color: 'var(--text-primary)', marginBottom: 6, letterSpacing: '-0.4px' }}>
+          Review & Complete
+        </h1>
+        <p style={{ fontSize: 13.5, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
+          Everything look right? You can always update your profile later.
+        </p>
+      </div>
+
+      {/* Profile header */}
+      <div style={{
+        background: 'var(--surface)', border: '1.5px solid var(--border)',
+        borderRadius: 'var(--radius-lg)', overflow: 'hidden', marginBottom: 16,
+        boxShadow: 'var(--shadow-sm)',
+      }}>
+        {/* Header strip */}
+        <div style={{
+          padding: '16px 20px',
+          background: 'linear-gradient(135deg, rgba(66,116,217,0.07) 0%, rgba(66,116,217,0.02) 100%)',
+          borderBottom: '1px solid var(--border-subtle)',
+          display: 'flex', alignItems: 'center', gap: 14,
+        }}>
+          <div style={{
+            width: 50, height: 50, borderRadius: '50%', flexShrink: 0,
+            border: '2px solid var(--brand-blue)',
+            background: formData.profilePhotoUrl ? 'transparent' : 'rgba(66,116,217,0.1)',
+            overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center',
+          }}>
+            {formData.profilePhotoUrl
+              ? <img src={formData.profilePhotoUrl} alt="Profile" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+              : <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--brand-blue)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
+                </svg>
+            }
+          </div>
+          <div style={{ minWidth: 0 }}>
+            <div className="font-display" style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 2 }}>
+              {formData.fullName || <span style={{ color: 'var(--text-muted)' }}>Name not set</span>}
+            </div>
+            <div style={{ fontSize: 12.5, color: 'var(--brand-blue)', fontWeight: 600 }}>{roleLabel}</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{formData.email}</div>
+          </div>
+        </div>
+
+        {/* Fields */}
+        <div style={{ padding: '4px 20px 8px' }}>
+          {academicRows.map(row => (
+            <Field key={row.label} label={row.label} value={row.value} />
+          ))}
+          <Field
+            label={`Interests (${formData.interests.length})`}
+            value={
+              formData.interests.length > 0 ? (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 6 }}>
+                  {formData.interests.map(interest => (
+                    <span key={interest} style={{
+                      fontSize: 11, fontWeight: 600, padding: '3px 9px', borderRadius: 10,
+                      background: 'rgba(66,116,217,0.1)', color: 'var(--brand-blue)',
+                      border: '1px solid rgba(66,116,217,0.18)',
+                    }}>
+                      {interest}
+                    </span>
+                  ))}
+                </div>
+              ) : 'None selected'
+            }
+          />
+          {role === 'student' && (
+            <Field
+              label={`Skills (${formData.skills.length})`}
+              value={
+                formData.skills.length > 0 ? (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 6 }}>
+                    {formData.skills.map(skill => (
+                      <span key={skill} style={{ fontSize: 11, fontWeight: 600, padding: '3px 9px', borderRadius: 10, background: 'rgba(66,116,217,0.1)', color: 'var(--brand-blue)', border: '1px solid rgba(66,116,217,0.18)' }}>
+                        {skill}
+                      </span>
+                    ))}
+                  </div>
+                ) : 'None selected'
+              }
+            />
+          )}
+        </div>
+      </div>
+
+      {/* Terms */}
+      <p style={{ fontSize: 12, color: 'var(--text-muted)', lineHeight: 1.65, textAlign: 'center', marginBottom: 18 }}>
+        By creating your account you agree to IntelliGrad&apos;s{' '}
+        <span style={{ color: 'var(--brand-blue)', fontWeight: 600, cursor: 'pointer' }}>Terms of Service</span>
+        {' '}and{' '}
+        <span style={{ color: 'var(--brand-blue)', fontWeight: 600, cursor: 'pointer' }}>Privacy Policy</span>.
+      </p>
+
+      <div className="ig-btn-row">
+        <Button variant="secondary" size="lg" onClick={onBack} disabled={loading} className="ig-back-btn" style={{ flex: '0 0 auto' }}>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+            <polyline points="15 18 9 12 15 6"/>
+          </svg>
+          Back
+        </Button>
+        <Button size="lg" fullWidth loading={loading} onClick={handleSubmit}>
+          {loading ? 'Creating Account…' : 'Create Account'}
+          {!loading && (
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <polyline points="9 18 15 12 9 6"/>
+            </svg>
+          )}
+        </Button>
+      </div>
+    </div>
+  )
+}
