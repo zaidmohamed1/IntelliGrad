@@ -2,7 +2,9 @@ import { useRef, useState } from 'react'
 import { ALL_SECTIONS, SECTION_META, type SectionKey, type Task } from '../../data/models'
 import Button from '../../components/ui/Button'
 import Avatar from '../../components/Avatar'
+import FileAttachment from '../../components/FileAttachment'
 import { TeamWorkspaceSkeleton } from '../../components/Skeleton'
+import { attachmentType, FileError, uploadFile } from '../../services/files'
 import { useProfile } from '../../context/ProfileContext'
 import { useStore } from '../../store/StoreContext'
 import { createTask as createTaskAction, submitTask, updateTask } from '../../store/actions'
@@ -46,6 +48,8 @@ export default function Tasks() {
   const [sectionFilter, setSectionFilter] = useState<'all' | SectionKey>('all')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [note, setNote] = useState('')
+  const [uploading, setUploading] = useState(false)
+  const [uploadError, setUploadError] = useState<string | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
 
   // Team Leader create task state
@@ -106,15 +110,27 @@ export default function Tasks() {
     overdue: tasks.filter(t => t.status === 'overdue').length,
   }
 
-  const handleUpload = (file: File | undefined) => {
-    if (!file || !selectedTask) return
-    run(submitTask, selectedTask.id, {
-      fileName: file.name,
-      fileSize: formatSize(file.size),
-      uploadedAt: new Date().toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }),
-      note: note.trim() || undefined,
-    }, me.name)
-    setNote('')
+  const handleUpload = async (file: File | undefined) => {
+    if (!file || !selectedTask || uploading) return
+    const taskId = selectedTask.id
+    setUploading(true)
+    setUploadError(null)
+    try {
+      // Store the file first, so the submission references the real upload.
+      const stored = await uploadFile(file)
+      run(submitTask, taskId, {
+        fileName: stored.name,
+        fileSize: formatSize(stored.size),
+        uploadedAt: new Date().toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }),
+        note: note.trim() || undefined,
+        file: stored,
+      }, me.name)
+      setNote('')
+    } catch (err) {
+      setUploadError(err instanceof FileError ? err.message : 'The file could not be uploaded. Please try again.')
+    } finally {
+      setUploading(false)
+    }
   }
 
 
@@ -166,15 +182,13 @@ export default function Tasks() {
             <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-primary)', marginBottom: submission ? 10 : 3 }}>Submitted Work</div>
             {submission ? (
               <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <div style={{ width: 34, height: 34, borderRadius: 8, background: 'rgba(66,116,217,0.12)', color: 'var(--brand-blue)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-                  </div>
-                  <div style={{ flex: 1 }}>
-                    <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text-primary)' }}>{submission.fileName}</div>
-                    <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>{submission.fileSize} · Uploaded {submission.uploadedAt}</div>
-                  </div>
-                </div>
+                <FileAttachment
+                  file={submission.file}
+                  name={submission.fileName}
+                  size={`${submission.fileSize} · Uploaded ${submission.uploadedAt}`}
+                  type={attachmentType({ name: submission.fileName, type: submission.file?.mime })}
+                  style={{ marginTop: 0 }}
+                />
                 {submission.note && <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 10, marginBottom: 0 }}>{submission.note}</p>}
               </div>
             ) : (
@@ -193,9 +207,10 @@ export default function Tasks() {
                 <label className="ig-label">{selectedTask.status === 'submitted' ? 'Replace your deliverable' : 'Upload deliverable'}</label>
                 <textarea className="ig-input" rows={2} value={note} onChange={e => setNote(e.target.value)} placeholder="Optional note for your Doctor / TA" style={{ resize: 'vertical', marginBottom: 8 }} />
                 <input ref={fileInput} type="file" style={{ display: 'none' }} onChange={e => { handleUpload(e.target.files?.[0]); e.target.value = '' }} />
-                <Button size="md" fullWidth onClick={() => fileInput.current?.click()}>
-                  {selectedTask.status === 'submitted' ? 'Upload a new version' : 'Upload & submit for review'}
+                <Button size="md" fullWidth disabled={uploading} onClick={() => fileInput.current?.click()}>
+                  {uploading ? 'Uploading…' : selectedTask.status === 'submitted' ? 'Upload a new version' : 'Upload & submit for review'}
                 </Button>
+                {uploadError && <p style={{ fontSize: 12, color: 'var(--error)', marginTop: 6, marginBottom: 0 }}>{uploadError}</p>}
                 <p style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 6, marginBottom: 0 }}>
                   Your Doctor and TA are notified and mark the task completed after reviewing it.
                 </p>

@@ -1,5 +1,5 @@
 import type {
-  ChannelId, JoinRequest, Meeting, Membership, Message, Notification, ProjectIdea, Student,
+  ChannelId, DoctorTAMessage, JoinRequest, Meeting, Membership, Message, Notification, ProjectIdea, Student,
   Supervisor, SupervisorRequest, Task, Team,
 } from '../data/models'
 import {
@@ -27,6 +27,11 @@ export interface DB {
   meetings: Meeting[]
   channels: Record<string, Partial<Record<ChannelId, Message[]>>>
   notifications: Notification[]
+  /**
+   * Messages sent in private chats (Doctor ↔ TA, TA ↔ Leader), keyed by
+   * directThreadKey(). Optional so data saved before it existed still loads.
+   */
+  directMessages?: Record<string, DoctorTAMessage[]>
   /** The signed-in student's team status. */
   membership: Membership
   /** One-off simulated events that already happened (so they don't repeat after a refresh). */

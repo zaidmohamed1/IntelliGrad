@@ -26,7 +26,8 @@ export class AuthApiError extends Error {
   }
 }
 
-function apiBase(): string | undefined {
+/** Backend base URL from VITE_API_URL, or undefined in demo mode. Shared with services/files.ts. */
+export function apiBase(): string | undefined {
   const url = import.meta.env.VITE_API_URL
   return typeof url === 'string' && url.trim() ? url.trim().replace(/\/$/, '') : undefined
 }

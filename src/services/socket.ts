@@ -8,6 +8,7 @@ export interface SocketChatPayload {
 }
 
 export interface SocketDirectMessagePayload {
+  /** The conversation key shared by both participants (data/privateChats.ts → directThreadKey). */
   contactId: string
   message: DoctorTAMessage
 }

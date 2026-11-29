@@ -52,6 +52,18 @@ export const TA_PRIVATE_CHATS: SupervisorContact[] = [
   },
 ]
 
+/**
+ * The conversation both participants share. Each side lists the other under a
+ * different contact id (the Doctor sees "ta-t1", the TA sees "doc-d1"), so new
+ * messages are stored and sent over Socket.IO under this common key instead.
+ */
+export function directThreadKey(contactId: string): string {
+  if (contactId === 'ta-t1' || contactId === 'doc-d1') return 'd1~t1'
+  const leaderTa = /^(?:leader|assigned-ta)-(.+)$/.exec(contactId)
+  if (leaderTa) return `leader-ta~${leaderTa[1]}`
+  return contactId
+}
+
 /** A TA's private chat with a team's leader. */
 export function buildLeaderContact(team: Team): SupervisorContact | undefined {
   const leader = SEED_STUDENTS.find(st => st.id === team.leaderId)

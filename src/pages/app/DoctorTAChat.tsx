@@ -1,13 +1,15 @@
-import { useState, useRef, useEffect, useCallback } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import type { AppFormData } from '../../types'
-import { DOCTOR_PRIVATE_CHATS, TA_PRIVATE_CHATS } from '../../data/privateChats'
+import { DOCTOR_PRIVATE_CHATS, TA_PRIVATE_CHATS, directThreadKey } from '../../data/privateChats'
 import { initialsOf, type SupervisorContact, type DoctorTAMessage } from '../../data/models'
 import { DEMO_DOCTOR_ID, DEMO_TA_ID } from '../../data/seed'
 import { useStore } from '../../store/StoreContext'
+import { sendDirectMessage } from '../../store/actions'
 import { getSupervisor } from '../../store/selectors'
 import Avatar from '../../components/Avatar'
+import FileAttachment from '../../components/FileAttachment'
 import { ChatMessagesSkeleton } from '../../components/Skeleton'
-import { emitSocketEvent, getSocket, type SocketDirectMessagePayload } from '../../services/socket'
+import { attachmentType, FileError, formatBytes, uploadFile } from '../../services/files'
 
 interface Props {
   formData: AppFormData
@@ -15,10 +17,6 @@ interface Props {
   onBack?: () => void
   directMyId?: 'doctor' | 'ta' | 'leader'
   directMyName?: string
-}
-
-const ATTACH_ICONS: Record<string, string> = {
-  doc: '📄', figma: '🎨', image: '🖼️', video: '🎬', zip: '📦', pdf: '📕',
 }
 
 // ── Single conversation pane ──────────────────────────────────────────────────
@@ -33,59 +31,57 @@ function ConversationPane({
   isLoading?: boolean
   onBack?: () => void
 }) {
-  const [messages, setMessages] = useState<DoctorTAMessage[]>(contact.messages)
+  // Sample history + every message sent since, stored (and synced over Socket.IO)
+  // under the conversation key both participants share.
+  const { db, run } = useStore()
+  const threadKey = directThreadKey(contact.id)
+  const messages: DoctorTAMessage[] = [...contact.messages, ...(db.directMessages?.[threadKey] ?? [])]
   const [input, setInput] = useState('')
   const [pendingFiles, setPendingFiles] = useState<File[]>([])
+  const [sending, setSending] = useState(false)
+  const [sendError, setSendError] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
+  const canSend = !sending && (!!input.trim() || pendingFiles.length > 0)
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages, contact.id])
+  }, [messages.length, contact.id])
 
-  useEffect(() => {
-    const socket = getSocket()
-    if (!socket) return
-    const onDirectMessage = ({ contactId, message }: SocketDirectMessagePayload) => {
-      if (contactId !== contact.id) return
-      setMessages(prev => (prev.some(m => m.id === message.id) ? prev : [...prev, message]))
-    }
-    socket.on('message:new', onDirectMessage)
-    return () => {
-      socket.off('message:new', onDirectMessage)
-    }
-  }, [contact.id])
-
-  const send = useCallback(() => {
+  const send = async () => {
     const text = input.trim()
-    if (!text && pendingFiles.length === 0) return
-    const now = new Date()
-    const time = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })
-    const date = now.toISOString().split('T')[0]
-    if (pendingFiles.length > 0) {
-      pendingFiles.forEach((file, i) => {
-        const ext = file.name.split('.').pop()?.toLowerCase() ?? 'doc'
-        const typeMap: Record<string, string> = { pdf: 'pdf', png: 'image', jpg: 'image', jpeg: 'image', gif: 'image', mp4: 'video', mov: 'video', zip: 'zip', fig: 'figma', docx: 'doc', doc: 'doc' }
-        const msg: DoctorTAMessage = {
-          id: `msg-${Date.now()}-${i}`,
-          senderId: myId,
-          senderName: myName,
-          content: i === 0 && text ? text : '',
-          time, date, read: false,
-          attachment: { name: file.name, type: typeMap[ext] ?? 'doc', size: file.size > 1048576 ? `${(file.size / 1048576).toFixed(1)} MB` : `${Math.round(file.size / 1024)} KB` },
-        }
-        setMessages(prev => [...prev, msg])
-        emitSocketEvent('message:new', { contactId: contact.id, message: msg })
-      })
-      setPendingFiles([])
-      if (fileInputRef.current) fileInputRef.current.value = ''
-    } else {
-      const msg: DoctorTAMessage = { id: `msg-${Date.now()}`, senderId: myId, senderName: myName, content: text, time, date, read: false }
-      setMessages(prev => [...prev, msg])
-      emitSocketEvent('message:new', { contactId: contact.id, message: msg })
+    if (!canSend) return
+    setSending(true)
+    setSendError(null)
+    try {
+      const now = new Date()
+      const time = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })
+      const date = now.toISOString().split('T')[0]
+      const stamp = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
+      if (pendingFiles.length > 0) {
+        // Upload first, so messages only ever reference real, stored files.
+        const uploaded = await Promise.all(pendingFiles.map(uploadFile))
+        uploaded.forEach((file, i) => {
+          run(sendDirectMessage, threadKey, {
+            id: `msg-${stamp}-${i}`,
+            senderId: myId,
+            senderName: myName,
+            content: i === 0 && text ? text : '',
+            time, date, read: false,
+            attachment: { name: file.name, type: attachmentType(pendingFiles[i]), size: formatBytes(file.size), file },
+          })
+        })
+        setPendingFiles([])
+      } else {
+        run(sendDirectMessage, threadKey, { id: `msg-${stamp}`, senderId: myId, senderName: myName, content: text, time, date, read: false })
+      }
+      setInput('')
+    } catch (err) {
+      setSendError(err instanceof FileError ? err.message : 'The message could not be sent. Please try again.')
+    } finally {
+      setSending(false)
     }
-    setInput('')
-  }, [input, pendingFiles, myId, myName, contact.id])
+  }
 
   const handleKey = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() }
@@ -94,6 +90,7 @@ function ConversationPane({
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? [])
     if (files.length > 0) setPendingFiles(prev => [...prev, ...files])
+    e.target.value = ''
   }
 
   const grouped = messages.reduce<{ date: string; msgs: DoctorTAMessage[] }[]>((acc, msg) => {
@@ -159,22 +156,27 @@ function ConversationPane({
                         <span style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>{msg.time}</span>
                       </div>
                     )}
-                    <div style={{
-                      padding: '8px 12px', borderRadius: isMe ? '12px 4px 12px 12px' : '4px 12px 12px 12px',
-                      background: isMe ? 'var(--brand-blue)' : 'var(--surface-alt)',
-                      color: isMe ? '#fff' : 'var(--text-primary)',
-                      fontSize: 13.5, lineHeight: 1.55,
-                      border: isMe ? 'none' : '1px solid var(--border-subtle)',
-                    }}>
-                      {msg.content}
-                    </div>
+                    {msg.content && (
+                      <div style={{
+                        padding: '8px 12px', borderRadius: isMe ? '12px 4px 12px 12px' : '4px 12px 12px 12px',
+                        background: isMe ? 'var(--brand-blue)' : 'var(--surface-alt)',
+                        color: isMe ? '#fff' : 'var(--text-primary)',
+                        fontSize: 13.5, lineHeight: 1.55,
+                        border: isMe ? 'none' : '1px solid var(--border-subtle)',
+                      }}>
+                        {msg.content}
+                      </div>
+                    )}
                     {msg.attachment && (
-                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginTop: 4, padding: '7px 12px', background: isMe ? 'rgba(66,116,217,0.15)' : 'var(--surface-alt)', border: `1px solid ${isMe ? 'rgba(66,116,217,0.3)' : 'var(--border-subtle)'}`, borderRadius: 9, cursor: 'pointer' }}>
-                        <span style={{ fontSize: 16 }}>{ATTACH_ICONS[msg.attachment.type] || '📎'}</span>
-                        <div>
-                          <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-primary)' }}>{msg.attachment.name}</div>
-                          <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{msg.attachment.size}</div>
-                        </div>
+                      <div style={{ display: 'flex', justifyContent: isMe ? 'flex-end' : 'flex-start' }}>
+                        <FileAttachment
+                          file={msg.attachment.file}
+                          name={msg.attachment.name}
+                          size={msg.attachment.size}
+                          type={msg.attachment.type}
+                          inlineImage
+                          tone={isMe ? 'mine' : 'default'}
+                        />
                       </div>
                     )}
                     {isMe && !showAvatar && (
@@ -197,18 +199,20 @@ function ConversationPane({
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
             {pendingFiles.map((f, i) => (
               <div key={i} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 10px', background: 'rgba(66,116,217,0.08)', border: '1px solid rgba(66,116,217,0.2)', borderRadius: 20, fontSize: 12, color: 'var(--text-primary)' }}>
-                <span>📎</span>
+                <span>{f.type.startsWith('image/') ? '🖼️' : '📎'}</span>
                 <span style={{ maxWidth: 120, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.name}</span>
                 <button onClick={() => setPendingFiles(prev => prev.filter((_, j) => j !== i))} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, color: 'var(--text-muted)', display: 'flex', lineHeight: 1 }}>×</button>
               </div>
             ))}
           </div>
         )}
+        {sendError && <div style={{ fontSize: 12, color: 'var(--error)', marginBottom: 6 }}>{sendError}</div>}
         <div style={{ display: 'flex', alignItems: 'flex-end', gap: 8, background: 'var(--surface-alt)', border: '1.5px solid var(--border)', borderRadius: 14, padding: '8px 10px 8px 12px' }}>
           <input ref={fileInputRef} type="file" multiple onChange={handleFileChange} style={{ display: 'none' }} />
           <button
             onClick={() => fileInputRef.current?.click()}
-            title="Attach file"
+            title="Attach images or files"
+            aria-label="Attach images or files"
             style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '4px', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', flexShrink: 0, borderRadius: 6, marginBottom: 1 }}
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
@@ -223,13 +227,14 @@ function ConversationPane({
           />
           <button
             onClick={send}
-            disabled={!input.trim() && pendingFiles.length === 0}
-            style={{ background: (input.trim() || pendingFiles.length > 0) ? 'var(--brand-blue)' : 'transparent', border: 'none', borderRadius: 9, cursor: (input.trim() || pendingFiles.length > 0) ? 'pointer' : 'default', padding: '6px 10px', display: 'flex', alignItems: 'center', color: (input.trim() || pendingFiles.length > 0) ? '#fff' : 'var(--text-muted)', transition: 'all 150ms ease', flexShrink: 0 }}
+            disabled={!canSend}
+            aria-label={sending ? 'Sending…' : 'Send message'}
+            style={{ background: canSend ? 'var(--brand-blue)' : 'transparent', border: 'none', borderRadius: 9, cursor: canSend ? 'pointer' : 'default', padding: '6px 10px', display: 'flex', alignItems: 'center', color: canSend ? '#fff' : 'var(--text-muted)', transition: 'all 150ms ease', flexShrink: 0 }}
           >
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
           </button>
         </div>
-        <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 5 }}>Enter to send · Shift+Enter for new line</div>
+        <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 5 }}>{sending ? 'Uploading…' : 'Enter to send · Shift+Enter for new line · 📎 images & files up to 10 MB'}</div>
       </div>
     </div>
   )

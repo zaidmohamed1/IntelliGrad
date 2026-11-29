@@ -277,13 +277,33 @@ export interface Task {
     fileSize: string
     uploadedAt: string
     note?: string
+    /** The uploaded file itself (absent on old/sample submissions that only had a name). */
+    file?: StoredFile
   }
+}
+
+/**
+ * A reference to an uploaded file. The bytes live in the backend (`url`, when
+ * VITE_API_URL is set) or in this browser's IndexedDB (`id`, demo mode).
+ * See services/files.ts.
+ */
+export interface StoredFile {
+  id: string
+  name: string
+  /** MIME type, e.g. image/png, application/pdf. */
+  mime: string
+  /** Size in bytes. */
+  size: number
+  /** Backend URL of the file. Absent in demo mode (bytes are in IndexedDB). */
+  url?: string
 }
 
 export interface Attachment {
   name: string
   size: string
   type: 'doc' | 'figma' | 'image' | 'video' | 'zip' | 'pdf'
+  /** The uploaded file itself (absent on sample attachments that only had a name). */
+  file?: StoredFile
 }
 
 export interface Message {
@@ -378,7 +398,7 @@ export interface DoctorTAMessage {
   content: string
   time: string
   date: string
-  attachment?: { name: string; type: string; size: string }
+  attachment?: { name: string; type: string; size: string; file?: StoredFile }
   read: boolean
 }
 

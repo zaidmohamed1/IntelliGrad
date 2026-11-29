@@ -12,7 +12,7 @@
  */
 import {
   MAX_TEAM_SIZE, MAX_TEAMS_PER_SUPERVISOR, ROLE_TO_SECTION, SECTION_DEFAULT_ROLE,
-  type AIValidationResult, type ChannelId, type Meeting, type Message, type Notification,
+  type AIValidationResult, type ChannelId, type DoctorTAMessage, type Meeting, type Message, type Notification,
   type NotificationAudience, type ProjectIdea, type ProjectTypeId, type SectionKey, type Student, type Supervisor, type Task,
 } from '../data/models'
 import { DEMO_DOCTOR_ID, DEMO_TA_ID } from '../data/seed'
@@ -335,7 +335,18 @@ export function sendMessage(db: DB, teamId: string, channel: ChannelId, message:
   }
 }
 
+/** A message in a private chat (Doctor ↔ TA, TA ↔ Leader). `threadKey` comes from directThreadKey(). */
+export function sendDirectMessage(db: DB, threadKey: string, message: DoctorTAMessage): DB {
+  const thread = db.directMessages?.[threadKey] ?? []
+  if (thread.some(m => m.id === message.id)) return db
+  return { ...db, directMessages: { ...db.directMessages, [threadKey]: [...thread, message] } }
+}
+
 // ── Real-time Socket.IO receivers ────────
+
+export function receiveSocketDirectMessage(db: DB, threadKey: string, message: DoctorTAMessage): DB {
+  return sendDirectMessage(db, threadKey, message)
+}
 
 export function receiveSocketMessage(db: DB, teamId: string, channel: ChannelId, message: Message): DB {
   const team = db.channels[teamId] ?? {}

@@ -3,6 +3,7 @@ import type { AppFormData } from '../types'
 import { clearPersisted, usePersistentState } from '../hooks/usePersistentState'
 import { STORAGE_KEYS } from './storageKeys'
 import { DB_VERSION } from '../store/db'
+import { clearLocalFiles } from '../services/files'
 
 export const EMPTY_FORM: AppFormData = {
   role: null,
@@ -84,6 +85,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setPhotoPreview(null)
     // Sign-out resets the demo data so the next account starts the lifecycle from the beginning.
     clearPersisted(`${STORAGE_KEYS.db}:v${DB_VERSION}`, STORAGE_KEYS.legacyWorkspace)
+    // Files uploaded in demo mode belong to that data, so they go too.
+    void clearLocalFiles()
   }
 
   return (

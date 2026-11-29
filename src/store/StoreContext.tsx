@@ -3,7 +3,7 @@ import { useAuth } from '../context/AuthContext'
 import { STORAGE_KEYS } from '../context/storageKeys'
 import { usePersistentState } from '../hooks/usePersistentState'
 import { DEMO_DOCTOR_ID, DEMO_TA_ID } from '../data/seed'
-import type { ChannelId, LifecycleStage, Membership, NotificationAudience, ProjectIdea, SectionKey, Student, Team } from '../data/models'
+import type { ChannelId, DoctorTAMessage, LifecycleStage, Membership, NotificationAudience, ProjectIdea, SectionKey, Student, Team } from '../data/models'
 import { ME, DB_VERSION, createSeedDb, type DB } from './db'
 import * as A from './actions'
 import { myTeam, supervisedTeams, teamStage } from './selectors'
@@ -92,6 +92,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const onChatMessage = ({ teamId, channel, message }: { teamId: string; channel: ChannelId; message: DB['channels'][string][ChannelId] extends (infer M)[] | undefined ? M : never }) => {
       setDb(current => A.receiveSocketMessage(current, teamId, channel, message))
     }
+    // Private chats: stored even when the conversation isn't open, so they survive a refresh.
+    const onDirectMessage = ({ contactId, message }: { contactId: string; message: DoctorTAMessage }) => {
+      setDb(current => A.receiveSocketDirectMessage(current, contactId, message))
+    }
     const onNotification = (notification: DB['notifications'][number]) => {
       setDb(current => A.receiveSocketNotification(current, notification))
     }
@@ -121,6 +125,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
 
     socket.on('chat:message', onChatMessage)
+    socket.on('message:new', onDirectMessage)
     socket.on('notification:new', onNotification)
     socket.on('task:created', onTaskCreated)
     socket.on('task:updated', onTaskUpdated)
@@ -129,6 +134,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
     return () => {
       socket.off('chat:message', onChatMessage)
+      socket.off('message:new', onDirectMessage)
       socket.off('notification:new', onNotification)
       socket.off('task:created', onTaskCreated)
       socket.off('task:updated', onTaskUpdated)
@@ -171,6 +177,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           const msgs = next.channels[teamId]?.[channel] ?? []
           const latest = msgs[msgs.length - 1]
           if (latest) emitSocketEvent('chat:message', { teamId, channel, message: latest })
+        } else if (fn === A.sendDirectMessage) {
+          const [threadKey, message] = args as unknown as [string, DoctorTAMessage]
+          if (next !== current) emitSocketEvent('message:new', { contactId: threadKey, message })
         } else if (fn === A.createTask) {
           const created = next.tasks[0]
           if (created) emitSocketEvent('task:created', created)
