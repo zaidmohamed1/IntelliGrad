@@ -24,10 +24,10 @@ export function GuestOnly() {
   return isAuthenticated ? <Navigate to={PATHS.dashboard} replace /> : <Outlet />
 }
 
-/** Registration steps after the first need a role (Doctor or TA) to have been picked. */
+/** Registration steps after the first need the Student role to have been picked. */
 export function RequireRegistrationRole() {
   const { formData } = useAuth()
-  return formData.role === 'doctor' || formData.role === 'ta'
+  return formData.role === 'student'
     ? <Outlet />
     : <Navigate to={PATHS.register} replace />
 }

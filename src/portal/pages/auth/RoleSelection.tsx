@@ -77,7 +77,8 @@ export default function RoleSelection({ onSelect, onSignIn }: Props) {
       </div>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 22 }}>
-        {ROLES.filter(r => r.role !== 'student').map(({ role, title, badge, desc, stats, icon }) => {
+        {/* Registration is for students only. */}
+        {ROLES.filter(r => r.role === 'student').map(({ role, title, badge, desc, stats, icon }) => {
           const sel = selected === role
           return (
             <button

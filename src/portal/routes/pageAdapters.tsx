@@ -132,10 +132,10 @@ export function ReviewPage() {
   return <Review formData={formData} onBack={() => navigate(PATHS.registerInterests)} onSubmit={() => navigate(PATHS.registerSuccess)} />
 }
 
+/** Final step: shows the confirmation only. No sign-in, redirect or other action. */
 export function SuccessPage() {
-  const { formData, signIn } = useAuth()
-  const navigate = useNavigate()
-  return <Success formData={formData} onSignIn={() => { signIn(); navigate(PATHS.dashboard, { replace: true }) }} />
+  const { formData } = useAuth()
+  return <Success formData={formData} />
 }
 
 // ─────────────────────────────────────────
