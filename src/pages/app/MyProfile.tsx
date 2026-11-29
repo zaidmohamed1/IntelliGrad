@@ -1,7 +1,12 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { AppFormData } from '../../types'
 import { SECTION_META } from '../../data/models'
+import { useAuth } from '../../context/AuthContext'
 import { useStore } from '../../store/StoreContext'
+import { updateStudentProfile } from '../../store/actions'
+import Avatar from '../../components/Avatar'
+import { ProfileSkeleton } from '../../components/Skeleton'
+import { readImageAsDataUrl } from '../../utils/imageUpload'
 
 interface Props {
   formData: AppFormData
@@ -96,7 +101,8 @@ function ReadOnlyField({ label, value }: { label: string; value: string }) {
 
 export default function MyProfile({ formData, isLeader, hasTeam, onNavigate }: Props) {
   const isSupervisor = formData.role === 'doctor' || formData.role === 'ta'
-  const { me, team } = useStore()
+  const { update } = useAuth()
+  const { isLoading, me, team, run } = useStore()
   const myMember = team ? me : undefined
   const sec = hasTeam && !isSupervisor ? SECTION_META[myMember?.section || 'uiux'] : null
 
@@ -107,23 +113,59 @@ export default function MyProfile({ formData, isLeader, hasTeam, onNavigate }: P
   const [skills, setSkills] = useState<string[]>(isSupervisor ? [] : formData.skills)
   const [interests, setInterests] = useState<string[]>(formData.interests.slice(0, 6))
   const [saved, setSaved] = useState(false)
+  const [photoErr, setPhotoErr] = useState<string | null>(null)
+  const photoInputRef = useRef<HTMLInputElement>(null)
 
   const [draftBio, setDraftBio] = useState(bio)
   const [draftSkills, setDraftSkills] = useState(skills)
   const [draftInterests, setDraftInterests] = useState(interests)
+  const [draftPhoto, setDraftPhoto] = useState<string | null>(formData.profilePhotoUrl)
 
   const startEdit = () => {
     setDraftBio(bio)
     setDraftSkills(skills)
     setDraftInterests(interests)
+    setDraftPhoto(formData.profilePhotoUrl)
+    setPhotoErr(null)
     setEditMode(true)
     setSaved(false)
+  }
+
+  const handlePhotoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    try {
+      setPhotoErr(null)
+      const dataUrl = await readImageAsDataUrl(file)
+      if (editMode) {
+        setDraftPhoto(dataUrl)
+      } else {
+        update({ profilePhotoUrl: dataUrl })
+        run(updateStudentProfile, me, { photoUrl: dataUrl })
+        setSaved(true)
+        setTimeout(() => setSaved(false), 2500)
+      }
+    } catch (err) {
+      setPhotoErr(err instanceof Error ? err.message : 'Unable to load image.')
+    } finally {
+      e.target.value = ''
+    }
   }
 
   const save = () => {
     setBio(draftBio)
     setSkills(draftSkills)
     setInterests(draftInterests)
+    update({
+      profilePhotoUrl: draftPhoto,
+      skills: isSupervisor ? formData.skills : draftSkills,
+      interests: draftInterests,
+    })
+    run(updateStudentProfile, me, {
+      bio: draftBio,
+      skills: isSupervisor ? me.skills : draftSkills,
+      photoUrl: draftPhoto ?? undefined,
+    })
     setEditMode(false)
     setSaved(true)
     setTimeout(() => setSaved(false), 2500)
@@ -132,6 +174,8 @@ export default function MyProfile({ formData, isLeader, hasTeam, onNavigate }: P
   const cancel = () => {
     setEditMode(false)
   }
+
+  if (isLoading) return <ProfileSkeleton />
 
   const completeness = [
     !!formData.fullName,
@@ -182,18 +226,24 @@ export default function MyProfile({ formData, isLeader, hasTeam, onNavigate }: P
       {/* Avatar + name header */}
       <div className="ig-card" style={{ marginBottom: 20 }}>
         <div style={{ display: 'flex', gap: 18, alignItems: 'flex-start' }}>
-          {/* Avatar placeholder */}
+          {/* Avatar */}
           <div style={{ position: 'relative', flexShrink: 0 }}>
-            <div style={{ width: 72, height: 72, borderRadius: '50%', background: 'rgba(66,116,217,0.12)', color: '#4274D9', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 26, fontWeight: 800, fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif", border: '3px solid rgba(66,116,217,0.2)' }}>
-              {initials}
+            <div style={{ borderRadius: '50%', border: '3px solid rgba(66,116,217,0.2)', overflow: 'hidden' }}>
+              <Avatar
+                initials={initials}
+                photoUrl={editMode ? draftPhoto : formData.profilePhotoUrl}
+                size={72}
+              />
             </div>
-            {editMode && (
-              <button style={{ position: 'absolute', bottom: 0, right: 0, width: 24, height: 24, borderRadius: '50%', background: 'var(--brand-blue)', border: '2px solid var(--surface)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-                title="Change photo (coming soon)"
-              >
-                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-              </button>
-            )}
+            <input ref={photoInputRef} type="file" accept="image/*" onChange={handlePhotoChange} style={{ display: 'none' }} />
+            <button
+              type="button"
+              onClick={() => photoInputRef.current?.click()}
+              style={{ position: 'absolute', bottom: 0, right: 0, width: 24, height: 24, borderRadius: '50%', background: 'var(--brand-blue)', border: '2px solid var(--surface)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+              title="Change profile photo"
+            >
+              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+            </button>
           </div>
           <div style={{ flex: 1 }}>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
@@ -224,7 +274,12 @@ export default function MyProfile({ formData, isLeader, hasTeam, onNavigate }: P
         </div>
       </div>
 
-      {/* Saved notice */}
+      {/* Saved / error notice */}
+      {photoErr && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', background: 'var(--error-bg)', border: '1px solid var(--error)', borderRadius: 9, marginBottom: 16 }}>
+          <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--error)' }}>{photoErr}</span>
+        </div>
+      )}
       {saved && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', background: 'rgba(22,163,74,0.1)', border: '1px solid rgba(22,163,74,0.25)', borderRadius: 9, marginBottom: 16 }}>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#16a34a" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
@@ -260,7 +315,7 @@ export default function MyProfile({ formData, isLeader, hasTeam, onNavigate }: P
             <>
               <ReadOnlyField label="Position" value={formData.academicPosition || 'Doctor / Professor'} />
               <ReadOnlyField label="Department" value={formData.department || '—'} />
-              <ReadOnlyField label="Email" value={`${(formData.fullName || 'doctor').toLowerCase().replace(/\s/g, '.')}@fci.edu`} />
+              <ReadOnlyField label="Email" value={formData.email || '—'} />
               <ReadOnlyField label="Assigned Teams" value="3 teams" />
             </>
           )}
@@ -268,7 +323,7 @@ export default function MyProfile({ formData, isLeader, hasTeam, onNavigate }: P
             <>
               <ReadOnlyField label="Position" value={formData.taPosition || 'Teaching Assistant'} />
               <ReadOnlyField label="Department" value={formData.department || '—'} />
-              <ReadOnlyField label="Email" value={`${(formData.fullName || 'ta').toLowerCase().replace(/\s/g, '.')}@fci.edu`} />
+              <ReadOnlyField label="Email" value={formData.email || '—'} />
               <ReadOnlyField label="Assigned Teams" value="3 teams" />
             </>
           )}
@@ -276,7 +331,7 @@ export default function MyProfile({ formData, isLeader, hasTeam, onNavigate }: P
             <>
               <ReadOnlyField label="Student ID" value={formData.studentId || '—'} />
               <ReadOnlyField label="Department" value={formData.department || '—'} />
-              <ReadOnlyField label="Email" value={`${(formData.fullName || 'student').toLowerCase().replace(/\s/g, '.')}@student.fci.edu`} />
+              <ReadOnlyField label="Email" value={formData.email || me.email || '—'} />
             </>
           )}
         </div>

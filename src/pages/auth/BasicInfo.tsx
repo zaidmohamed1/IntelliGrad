@@ -4,6 +4,10 @@ import Button from '../../components/ui/Button'
 import ProgressSteps from '../../components/ProgressSteps'
 import type { AppFormData, Role } from '../../types'
 import { ROLE_LABELS } from '../../types'
+import { normalizeEmail, validateUniversityEmail } from '../../utils/validation'
+import { readImageAsDataUrl } from '../../utils/imageUpload'
+import { vConfirm, vPass } from '../../utils/password'
+import PasswordRequirements from '../../components/PasswordRequirements'
 
 interface Props {
   formData: AppFormData
@@ -12,23 +16,8 @@ interface Props {
   onNext: () => void
 }
 
-interface PasswordReq {
-  label: string
-  test: (pw: string) => boolean
-}
-
-const PW_REQS: PasswordReq[] = [
-  { label: 'At least 8 characters',    test: pw => pw.length >= 8 },
-  { label: 'One uppercase letter',     test: pw => /[A-Z]/.test(pw) },
-  { label: 'One lowercase letter',     test: pw => /[a-z]/.test(pw) },
-  { label: 'One number',               test: pw => /\d/.test(pw) },
-  { label: 'One special character',    test: pw => /[^A-Za-z0-9]/.test(pw) },
-]
-
 const vName    = (v: string) => !v.trim() ? 'Please enter your full name.' : v.trim().length < 2 ? 'Name must be at least 2 characters.' : null
-const vEmail   = (v: string) => !v ? 'University email is required.' : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? 'Please enter a valid university email.' : null
-const vPass    = (v: string) => !v ? 'Password is required.' : PW_REQS.some(r => !r.test(v)) ? 'Password does not meet all requirements.' : null
-const vConfirm = (pw: string, c: string) => !c ? 'Please confirm your password.' : pw !== c ? 'Passwords do not match.' : null
+const vEmail   = validateUniversityEmail
 
 export default function BasicInfo({ formData, update, onBack, onNext }: Props) {
   const [name,    setName]    = useState(formData.fullName)
@@ -36,6 +25,7 @@ export default function BasicInfo({ formData, update, onBack, onNext }: Props) {
   const [pw,      setPw]      = useState(formData.password)
   const [confirm, setConfirm] = useState(formData.confirmPassword)
   const [photo,   setPhoto]   = useState(formData.profilePhotoUrl)
+  const [photoErr, setPhotoErr] = useState<string | null>(null)
   const [pwFocus, setPwFocus] = useState(false)
   const [touched, setTouched] = useState({ name: false, email: false, pw: false, confirm: false })
   const fileRef = useRef<HTMLInputElement>(null)
@@ -52,13 +42,21 @@ export default function BasicInfo({ formData, update, onBack, onNext }: Props) {
   const handleNext = () => {
     setTouched({ name: true, email: true, pw: true, confirm: true })
     if (!allValid) return
-    update({ fullName: name, email, password: pw, confirmPassword: confirm, profilePhotoUrl: photo })
+    update({ fullName: name, email: normalizeEmail(email), password: pw, confirmPassword: confirm, profilePhotoUrl: photo })
     onNext()
   }
 
-  const handlePhoto = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
-    if (file) setPhoto(URL.createObjectURL(file))
+    if (!file) return
+    try {
+      setPhotoErr(null)
+      const dataUrl = await readImageAsDataUrl(file)
+      setPhoto(dataUrl)
+      update({ profilePhotoUrl: dataUrl })
+    } catch (err) {
+      setPhotoErr(err instanceof Error ? err.message : 'Unable to load image.')
+    }
   }
 
   const roleLabel = formData.role ? ROLE_LABELS[formData.role as Role] : ''
@@ -123,6 +121,7 @@ export default function BasicInfo({ formData, update, onBack, onNext }: Props) {
             {photo ? 'Change Photo' : 'Upload Photo'}
           </button>
           <input ref={fileRef} type="file" accept="image/*" onChange={handlePhoto} style={{ display: 'none' }} />
+          {photoErr && <p style={{ fontSize: 11.5, color: 'var(--error)', marginTop: 6, marginBottom: 0 }}>{photoErr}</p>}
         </div>
       </div>
 
@@ -164,43 +163,7 @@ export default function BasicInfo({ formData, update, onBack, onNext }: Props) {
             autoComplete="new-password"
           />
 
-          {(pwFocus || pw.length > 0) && (
-            <div style={{
-              marginTop: 10, padding: '12px 14px',
-              background: 'var(--surface-alt)',
-              borderRadius: 'var(--radius-sm)',
-              border: '1px solid var(--border-subtle)',
-            }}>
-              <p style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-muted)', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                Password requirements
-              </p>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-                {PW_REQS.map(req => {
-                  const ok = req.test(pw)
-                  return (
-                    <div key={req.label} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12 }}>
-                      <div style={{
-                        width: 16, height: 16, borderRadius: '50%', flexShrink: 0,
-                        display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        background: ok ? 'var(--success-bg)' : 'var(--surface)',
-                        border: `1.5px solid ${ok ? 'var(--success)' : 'var(--border)'}`,
-                        transition: 'all 200ms ease',
-                      }}>
-                        {ok && (
-                          <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="var(--success)" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
-                            <polyline points="20 6 9 17 4 12"/>
-                          </svg>
-                        )}
-                      </div>
-                      <span style={{ color: ok ? 'var(--success)' : 'var(--text-muted)', fontWeight: ok ? 500 : 400 }}>
-                        {req.label}
-                      </span>
-                    </div>
-                  )
-                })}
-              </div>
-            </div>
-          )}
+          {(pwFocus || pw.length > 0) && <PasswordRequirements password={pw} />}
         </div>
 
         <Input

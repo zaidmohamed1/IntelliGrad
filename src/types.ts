@@ -4,6 +4,7 @@ export type Screen =
   | 'signin'
   | 'forgot-email'
   | 'forgot-code'
+  | 'reset-password'
   | 'role-selection'
   | 'register-basic'
   | 'register-academic'

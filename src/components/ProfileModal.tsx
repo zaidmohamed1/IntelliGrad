@@ -2,6 +2,7 @@ import { initialsOf } from '../data/models'
 import { useState, useEffect } from 'react'
 import { SECTION_META } from '../data/models'
 import { useStore } from '../store/StoreContext'
+import { ME } from '../store/db'
 import { getSupervisor, teamMembers, teamRequestStatus } from '../store/selectors'
 import type { ProfileTarget } from '../context/ProfileContext'
 import type { AppFormData } from '../types'
@@ -17,17 +18,39 @@ interface Props {
 
 // ── Avatar ────────────────────────────────────────────────────────────────────
 function BigAvatar({
-  initials, size = 72, color = '#4274D9', bg = 'rgba(66,116,217,0.14)', online,
-}: { initials: string; size?: number; color?: string; bg?: string; online?: boolean }) {
+  initials, photoUrl, size = 72, color = '#4274D9', bg = 'rgba(66,116,217,0.14)', online,
+}: { initials: string; photoUrl?: string | null; size?: number; color?: string; bg?: string; online?: boolean }) {
+  const [loadedUrl, setLoadedUrl] = useState<string | null>(null)
+  const [failedUrl, setFailedUrl] = useState<string | null>(null)
+
+  useEffect(() => {
+    setLoadedUrl(null)
+    setFailedUrl(null)
+  }, [photoUrl])
+
+  const showImg = !!photoUrl && failedUrl !== photoUrl
+  const isImgLoading = showImg && loadedUrl !== photoUrl && !photoUrl.startsWith('data:')
+
   return (
     <div style={{ position: 'relative', flexShrink: 0 }}>
-      <div style={{
-        width: size, height: size, borderRadius: '50%', background: bg, color,
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-        fontSize: size * 0.36, fontWeight: 800, fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif",
-        border: `3px solid ${color}22`,
-      }}>
-        {initials}
+      <div
+        className={isImgLoading ? 'ig-skeleton' : undefined}
+        style={{
+          width: size, height: size, borderRadius: '50%', background: showImg ? 'transparent' : bg, color,
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          fontSize: size * 0.36, fontWeight: 800, fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif",
+          border: `3px solid ${color}22`, overflow: 'hidden',
+        }}
+      >
+        {showImg ? (
+          <img
+            src={photoUrl!}
+            alt={initials}
+            onLoad={() => setLoadedUrl(photoUrl!)}
+            onError={() => setFailedUrl(photoUrl!)}
+            style={{ width: '100%', height: '100%', objectFit: 'cover', opacity: isImgLoading ? 0 : 1, transition: 'opacity 180ms ease' }}
+          />
+        ) : initials}
       </div>
       {online !== undefined && (
         <div style={{
@@ -72,9 +95,10 @@ function Divider() {
 
 // ── Member profile ────────────────────────────────────────────────────────────
 function MemberProfile({ id, isLeader: viewerIsLeader }: { id: string; isLeader: boolean }) {
-  const { db } = useStore()
+  const { db, me } = useStore()
   const memberTeam = db.teams.find(t => t.memberIds.includes(id))
-  const member = memberTeam ? teamMembers(db, memberTeam.id).find(m => m.id === id) : undefined
+  const found = memberTeam ? teamMembers(db, memberTeam.id).find(m => m.id === id) : undefined
+  const member = found && found.id === ME ? { ...found, ...me, role: found.role } : found
   if (!member) return <NotFound />
 
   const sec = SECTION_META[member.section]
@@ -85,7 +109,7 @@ function MemberProfile({ id, isLeader: viewerIsLeader }: { id: string; isLeader:
     <div>
       {/* Hero */}
       <div style={{ display: 'flex', gap: 18, alignItems: 'flex-start', marginBottom: 20 }}>
-        <BigAvatar initials={initials} size={76} color={sec.color} bg={sec.bg} online={member.online} />
+        <BigAvatar initials={initials} photoUrl={member.photoUrl} size={76} color={sec.color} bg={sec.bg} online={member.online} />
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
             {isTeamLeader && (
@@ -176,7 +200,7 @@ function SupervisorProfile({
     <div>
       {/* Hero */}
       <div style={{ display: 'flex', gap: 18, alignItems: 'flex-start', marginBottom: 20 }}>
-        <BigAvatar initials={initials} size={76} color={roleColor} bg={roleBg} />
+        <BigAvatar initials={initials} photoUrl={supervisor.photoUrl} size={76} color={roleColor} bg={roleBg} />
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
             <span style={{ fontSize: 10.5, fontWeight: 800, padding: '3px 9px', borderRadius: 6, background: roleBg, color: roleColor, textTransform: 'uppercase', letterSpacing: '0.3px' }}>

@@ -13,7 +13,7 @@
 import {
   MAX_TEAM_SIZE, MAX_TEAMS_PER_SUPERVISOR, ROLE_TO_SECTION, SECTION_DEFAULT_ROLE,
   type AIValidationResult, type ChannelId, type Meeting, type Message, type Notification,
-  type NotificationAudience, type ProjectIdea, type ProjectTypeId, type SectionKey, type Student, type Task,
+  type NotificationAudience, type ProjectIdea, type ProjectTypeId, type SectionKey, type Student, type Supervisor, type Task,
 } from '../data/models'
 import { DEMO_DOCTOR_ID, DEMO_TA_ID } from '../data/seed'
 import { ME, generateTeamId, uid, type DB } from './db'
@@ -52,6 +52,58 @@ export function setActivity(db: DB, teamId: string, text: string): DB {
 function upsertStudent(db: DB, student: Student): DB {
   const exists = db.students.some(st => st.id === student.id)
   return { ...db, students: exists ? db.students.map(st => st.id === student.id ? { ...st, ...student } : st) : [...db.students, student] }
+}
+
+export function updateStudentProfile(db: DB, student: Student, patch: Partial<Pick<Student, 'bio' | 'skills' | 'photoUrl'>>): DB {
+  return upsertStudent(db, { ...student, ...patch })
+}
+
+/** Keep the signed-in Doctor/TA's registered account details as the single source of truth in the DB. */
+export function syncSupervisorAccount(
+  db: DB,
+  supervisorId: string,
+  patch: Partial<Pick<Supervisor, 'name' | 'department' | 'position' | 'email' | 'interests' | 'photoUrl'>>,
+): DB {
+  const existing = db.supervisors.find(s => s.id === supervisorId)
+  if (!existing) return db
+
+  const nextSup = {
+    ...existing,
+    ...(patch.name ? { name: patch.name } : {}),
+    ...(patch.department ? { department: patch.department } : {}),
+    ...(patch.position ? { position: patch.position } : {}),
+    ...(patch.email ? { email: patch.email } : {}),
+    ...(patch.interests && patch.interests.length > 0 ? { interests: patch.interests } : {}),
+    ...(patch.photoUrl !== undefined ? { photoUrl: patch.photoUrl } : {}),
+  }
+
+  const unchanged =
+    nextSup.name === existing.name &&
+    nextSup.department === existing.department &&
+    nextSup.position === existing.position &&
+    nextSup.email === existing.email &&
+    nextSup.photoUrl === existing.photoUrl &&
+    JSON.stringify(nextSup.interests) === JSON.stringify(existing.interests)
+
+  if (unchanged) return db
+
+  const roleLabel = existing.type === 'doctor' ? 'Doctor' : 'Teaching Assistant'
+  const teamIds = new Set(
+    db.teams
+      .filter(t => (existing.type === 'doctor' ? t.doctorId === supervisorId : t.taId === supervisorId))
+      .map(t => t.id),
+  )
+
+  return {
+    ...db,
+    supervisors: db.supervisors.map(s => (s.id === supervisorId ? nextSup : s)),
+    tasks: db.tasks.map(t =>
+      teamIds.has(t.teamId) && t.createdByRole === roleLabel ? { ...t, createdBy: nextSup.name } : t,
+    ),
+    meetings: db.meetings.map(m =>
+      teamIds.has(m.teamId) && m.createdByRole === roleLabel ? { ...m, createdBy: nextSup.name } : m,
+    ),
+  }
 }
 
 export interface CreateTeamInput {
@@ -280,5 +332,38 @@ export function sendMessage(db: DB, teamId: string, channel: ChannelId, message:
   return {
     ...db,
     channels: { ...db.channels, [teamId]: { ...team, [channel]: [...(team[channel] ?? []), { ...message, id: uid('msg') }] } },
+  }
+}
+
+// ── Real-time Socket.IO receivers ────────
+
+export function receiveSocketMessage(db: DB, teamId: string, channel: ChannelId, message: Message): DB {
+  const team = db.channels[teamId] ?? {}
+  const existing = team[channel] ?? []
+  if (existing.some(m => m.id === message.id)) return db
+  return {
+    ...db,
+    channels: { ...db.channels, [teamId]: { ...team, [channel]: [...existing, message] } },
+  }
+}
+
+export function receiveSocketNotification(db: DB, notification: Notification): DB {
+  if (db.notifications.some(n => n.id === notification.id)) return db
+  return { ...db, notifications: [notification, ...db.notifications] }
+}
+
+export function receiveSocketTask(db: DB, task: Task): DB {
+  const exists = db.tasks.some(t => t.id === task.id)
+  return {
+    ...db,
+    tasks: exists ? db.tasks.map(t => (t.id === task.id ? task : t)) : [task, ...db.tasks],
+  }
+}
+
+export function receiveSocketMeeting(db: DB, meeting: Meeting): DB {
+  const exists = db.meetings.some(m => m.id === meeting.id)
+  return {
+    ...db,
+    meetings: exists ? db.meetings.map(m => (m.id === meeting.id ? meeting : m)) : [...db.meetings, meeting],
   }
 }

@@ -249,8 +249,18 @@ export const SEED_JOIN_REQUESTS: JoinRequest[] = []
 
 type TaskSeed = [id: string, teamId: string, title: string, assigneeId: string, deadline: string, status: Task['status'], priority: Task['priority'], by: 'd' | 't', description?: string]
 
-const DOCTOR_OF: Record<string, string> = { [JOINABLE_TEAM_ID]: 'Dr. Ahmed Hassan', 'IG-2026-5543': 'Dr. Ahmed Hassan', 'IG-2026-9914': 'Dr. Omar Farouk' }
-const TA_OF: Record<string, string> = { [JOINABLE_TEAM_ID]: 'Eng. Sara Khalid', 'IG-2026-5543': 'Eng. Karim Adel', 'IG-2026-9914': 'Eng. Sara Khalid' }
+const supName = (id?: string) => SEED_SUPERVISORS.find(s => s.id === id)?.name ?? ''
+
+const DOCTOR_OF: Record<string, string> = {
+  [JOINABLE_TEAM_ID]: supName('d1'),
+  'IG-2026-5543': supName('d1'),
+  'IG-2026-9914': supName('d5'),
+}
+const TA_OF: Record<string, string> = {
+  [JOINABLE_TEAM_ID]: supName('t1'),
+  'IG-2026-5543': supName('t5'),
+  'IG-2026-9914': supName('t1'),
+}
 
 const TASK_ROWS: TaskSeed[] = [
   ['tk1', JOINABLE_TEAM_ID, 'Design system components', 'sg1', '2026-11-12', 'completed', 'high', 't', 'Create the base UI component library: buttons, cards, inputs and modals.'],
@@ -292,12 +302,12 @@ export const SEED_TASKS: Task[] = TASK_ROWS.map(([id, teamId, title, assigneeId,
 // ─────────────────────────────────────────
 
 export const SEED_MEETINGS: Meeting[] = [
-  { id: 'm1', teamId: JOINABLE_TEAM_ID, title: 'Weekly Progress Review', date: '2026-12-03', time: '2:00 PM', duration: '1 hour', createdBy: 'Dr. Ahmed Hassan', createdByRole: 'Doctor', link: 'https://meet.google.com/abc-def-ghi', status: 'upcoming', description: 'Review sprint progress and blockers with the whole team.' },
+  { id: 'm1', teamId: JOINABLE_TEAM_ID, title: 'Weekly Progress Review', date: '2026-12-03', time: '2:00 PM', duration: '1 hour', createdBy: supName('d1'), createdByRole: 'Doctor', link: 'https://meet.google.com/abc-def-ghi', status: 'upcoming', description: 'Review sprint progress and blockers with the whole team.' },
   { id: 'm2', teamId: JOINABLE_TEAM_ID, title: 'Frontend–Backend API Sync', date: '2026-12-01', time: '3:00 PM', duration: '45 min', createdBy: 'Youssef Mahmoud', createdByRole: 'Team Leader', link: 'https://meet.google.com/xyz-123-456', status: 'upcoming', description: 'Agree on the API contracts for the dashboard.' },
   { id: 'm3', teamId: JOINABLE_TEAM_ID, title: 'Sprint Planning — Week 8', date: '2026-11-23', time: '10:00 AM', duration: '2 hours', createdBy: 'Youssef Mahmoud', createdByRole: 'Team Leader', link: 'https://meet.google.com/pqr-789-012', status: 'completed', description: 'Plan the next two weeks.' },
-  { id: 'm4', teamId: JOINABLE_TEAM_ID, title: 'TA Review Session', date: '2026-12-05', time: '11:00 AM', duration: '1 hour', createdBy: 'Eng. Sara Khalid', createdByRole: 'Teaching Assistant', link: 'https://meet.google.com/stu-345-678', status: 'pending', description: 'Technical review of the backend and AI modules.' },
-  { id: 'm5', teamId: 'IG-2026-5543', title: 'Model Evaluation Review', date: '2026-12-02', time: '11:00 AM', duration: '1 hour', createdBy: 'Eng. Karim Adel', createdByRole: 'Teaching Assistant', link: 'https://meet.google.com/med-111-222', status: 'upcoming' },
-  { id: 'm6', teamId: 'IG-2026-9914', title: 'Demo Rehearsal', date: '2026-12-07', time: '1:00 PM', duration: '45 min', createdBy: 'Dr. Omar Farouk', createdByRole: 'Doctor', link: 'https://meet.google.com/nlp-333-444', status: 'upcoming' },
+  { id: 'm4', teamId: JOINABLE_TEAM_ID, title: 'TA Review Session', date: '2026-12-05', time: '11:00 AM', duration: '1 hour', createdBy: supName('t1'), createdByRole: 'Teaching Assistant', link: 'https://meet.google.com/stu-345-678', status: 'pending', description: 'Technical review of the backend and AI modules.' },
+  { id: 'm5', teamId: 'IG-2026-5543', title: 'Model Evaluation Review', date: '2026-12-02', time: '11:00 AM', duration: '1 hour', createdBy: supName('t5'), createdByRole: 'Teaching Assistant', link: 'https://meet.google.com/med-111-222', status: 'upcoming' },
+  { id: 'm6', teamId: 'IG-2026-9914', title: 'Demo Rehearsal', date: '2026-12-07', time: '1:00 PM', duration: '45 min', createdBy: supName('d5'), createdByRole: 'Doctor', link: 'https://meet.google.com/nlp-333-444', status: 'upcoming' },
 ]
 
 // ─────────────────────────────────────────

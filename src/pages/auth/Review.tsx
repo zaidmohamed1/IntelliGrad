@@ -3,6 +3,7 @@ import Button from '../../components/ui/Button'
 import ProgressSteps from '../../components/ProgressSteps'
 import type { AppFormData, Role } from '../../types'
 import { ROLE_LABELS } from '../../types'
+import { AuthApiError, registerAccount } from '../../services/authApi'
 
 interface Props {
   formData: AppFormData
@@ -25,14 +26,21 @@ function Field({ label, value }: { label: string; value: React.ReactNode }) {
 
 export default function Review({ formData, onBack, onSubmit }: Props) {
   const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const role: Role = (formData.role as Role) ?? 'student'
   const roleLabel = ROLE_LABELS[role]
 
   const handleSubmit = async () => {
     setLoading(true)
-    await new Promise(r => setTimeout(r, 1800))
-    setLoading(false)
-    onSubmit()
+    setError(null)
+    try {
+      await registerAccount(formData)
+      onSubmit()
+    } catch (err) {
+      setError(err instanceof AuthApiError ? err.message : 'Something went wrong. Please try again.')
+    } finally {
+      setLoading(false)
+    }
   }
 
   const academicRows = (() => {
@@ -164,6 +172,19 @@ export default function Review({ formData, onBack, onSubmit }: Props) {
         {' '}and{' '}
         <span style={{ color: 'var(--brand-blue)', fontWeight: 600, cursor: 'pointer' }}>Privacy Policy</span>.
       </p>
+
+      {error && (
+        <div role="alert" style={{
+          display: 'flex', alignItems: 'center', gap: 7, padding: '10px 13px', marginBottom: 14,
+          background: 'var(--error-bg)', border: '1.5px solid rgba(220,38,38,0.25)',
+          borderRadius: 'var(--radius-sm)', color: 'var(--error)', fontSize: 13, fontWeight: 500,
+        }}>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" style={{ flexShrink: 0 }}>
+            <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/>
+          </svg>
+          {error}
+        </div>
+      )}
 
       <div className="ig-btn-row">
         <Button variant="secondary" size="lg" onClick={onBack} disabled={loading} className="ig-back-btn" style={{ flex: '0 0 auto' }}>

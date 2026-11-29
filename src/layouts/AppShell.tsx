@@ -1,9 +1,10 @@
-import { useEffect, useState, type JSX } from 'react'
+import { Suspense, useEffect, useRef, useState, type JSX } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import Logo from '../components/Logo'
 import ThemeToggle from '../components/ThemeToggle'
 import Avatar from '../components/Avatar'
 import AIAssistant from '../components/AIAssistant'
+import PageLoader from '../components/PageLoader'
 import ProfileModal from '../components/ProfileModal'
 import { ProfileContext, type ProfileTarget } from '../context/ProfileContext'
 import { useAuth } from '../context/AuthContext'
@@ -39,11 +40,21 @@ export default function AppShell() {
   const [aiOpen, setAiOpen] = useState(false)
   const [notifOpen, setNotifOpen] = useState(false)
   const [profileTarget, setProfileTarget] = useState<ProfileTarget | null>(null)
+  const [navResetKey, setNavResetKey] = useState(0)
+  const mainRef = useRef<HTMLElement>(null)
 
-  // Close the mobile sidebar after every navigation.
+  const navigateFromStart = (to: string) => {
+    setNavResetKey(k => k + 1)
+    setNotifOpen(false)
+    navigate(to)
+  }
+
+  // Close the mobile sidebar and reset scroll position on navigation.
   useEffect(() => {
     setSidebarOpen(false)
-  }, [pathname])
+    mainRef.current?.scrollTo({ top: 0, left: 0, behavior: 'auto' })
+    window.scrollTo(0, 0)
+  }, [pathname, navResetKey])
 
   const unread = notifications.filter(n => !n.read).length
   const pendingRequests = supervisorId ? requestsFor(db, supervisorId).filter(r => r.status === 'pending').length : 0
@@ -124,6 +135,7 @@ export default function AppShell() {
                   key={item.to}
                   to={item.to}
                   end={item.end}
+                  onClick={() => setNavResetKey(k => k + 1)}
                   className={({ isActive }) => `ig-nav-item${isActive ? ' active' : ''}`}
                 >
                   <item.icon size={17} />
@@ -168,14 +180,14 @@ export default function AppShell() {
         {/* User profile */}
         <div style={{ borderTop: '1px solid var(--border-subtle)', padding: '12px 14px', display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
           <button
-            onClick={() => navigate(PATHS.profile)}
+            onClick={() => navigateFromStart(PATHS.profile)}
             style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, borderRadius: '50%', flexShrink: 0 }}
             title="My Profile"
           >
-            <Avatar initials={initials} size={34} />
+            <Avatar initials={initials} photoUrl={formData.profilePhotoUrl} size={34} />
           </button>
           <button
-            onClick={() => navigate(PATHS.profile)}
+            onClick={() => navigateFromStart(PATHS.profile)}
             style={{ flex: 1, minWidth: 0, background: 'none', border: 'none', cursor: 'pointer', padding: 0, textAlign: 'left' }}
           >
             <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{formData.fullName || 'Student'}</div>
@@ -254,15 +266,19 @@ export default function AppShell() {
               )}
             </div>
             <ThemeToggle dark={dark} onToggle={toggleDark} />
-            <button onClick={() => navigate(PATHS.profile)} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, borderRadius: '50%' }} title="My Profile">
-              <Avatar initials={initials} size={30} />
+            <button onClick={() => navigateFromStart(PATHS.profile)} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, borderRadius: '50%' }} title="My Profile">
+              <Avatar initials={initials} photoUrl={formData.profilePhotoUrl} size={30} />
             </button>
           </div>
         </header>
 
         {/* Page content */}
-        <main style={{ flex: 1, overflow: 'auto' }}>
-          <Outlet />
+        <main ref={mainRef} style={{ flex: 1, overflow: 'auto' }}>
+          <div key={`${pathname}:${navResetKey}`} className="ig-fade-in" style={{ minHeight: '100%' }}>
+            <Suspense fallback={<PageLoader />}>
+              <Outlet />
+            </Suspense>
+          </div>
         </main>
       </div>
 

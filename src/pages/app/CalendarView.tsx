@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import { useStore } from '../../store/StoreContext'
 import { createMeeting, updateMeeting } from '../../store/actions'
+import { getSupervisor, getTeam } from '../../store/selectors'
 import type { Meeting } from '../../data/models'
 import Button from '../../components/ui/Button'
+import { MeetingsSkeleton } from '../../components/Skeleton'
 
 interface Props {
   isLeader: boolean
@@ -41,7 +43,7 @@ function buildCalendar(year: number, month: number) {
 }
 
 export default function CalendarView({ isLeader, teamIds, creatorName, supervisorTeams, creatorRole }: Props) {
-  const { db, run } = useStore()
+  const { db, isLoading, run } = useStore()
   const now = new Date()
   const [year, setYear] = useState(now.getFullYear())
   const [month, setMonth] = useState(now.getMonth())
@@ -234,7 +236,9 @@ export default function CalendarView({ isLeader, teamIds, creatorName, superviso
             <span style={{ color: 'var(--text-muted)', fontWeight: 400, marginLeft: 4 }}>({dayMeetings.length})</span>
           </div>
 
-          {dayMeetings.length === 0 ? (
+          {isLoading ? (
+            <MeetingsSkeleton />
+          ) : dayMeetings.length === 0 ? (
             <div className="ig-card" style={{ textAlign: 'center', padding: '30px 20px' }}>
               <div style={{ fontSize: 28, marginBottom: 8 }}>📅</div>
               <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--text-primary)' }}>No meetings this day</div>
@@ -364,6 +368,18 @@ export default function CalendarView({ isLeader, teamIds, creatorName, superviso
                   </select>
                 </div>
               )}
+              {(() => {
+                const targetTeam = getTeam(db, newTeam || teamIds[0])
+                const doctor = getSupervisor(db, targetTeam?.doctorId)
+                return (
+                  <div style={{ padding: '9px 12px', background: 'var(--surface-alt)', borderRadius: 8, border: '1px solid var(--border-subtle)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                    <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)' }}>Supervising Doctor</span>
+                    <span style={{ fontSize: 13, fontWeight: 700, color: doctor ? 'var(--text-primary)' : 'var(--text-muted)' }}>
+                      {doctor ? doctor.name : 'Not assigned yet'}
+                    </span>
+                  </div>
+                )
+              })()}
               <div>
                 <label className="ig-label">Title *</label>
                 <input className="ig-input" value={newTitle} onChange={e => setNewTitle(e.target.value)} placeholder="Meeting title" />

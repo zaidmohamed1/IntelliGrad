@@ -71,6 +71,7 @@ export interface Student {
   id: string
   name: string
   avatar: string
+  photoUrl?: string
   section: SectionKey
   projectRole: string
   online: boolean
@@ -90,6 +91,7 @@ export interface TeamMember extends Student {
 export interface Supervisor {
   id: string
   name: string
+  photoUrl?: string
   type: 'doctor' | 'ta'
   department: string
   position: string

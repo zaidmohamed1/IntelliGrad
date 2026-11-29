@@ -5,7 +5,7 @@
  * turn page callbacks (`onNext`, `onNavigate('tasks')`, ...) into real navigation
  * and pass the URL parameters, so no page imports the router.
  */
-import { useState } from 'react'
+import { lazy, useCallback, useState } from 'react'
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router'
 import { useAuth } from '../context/AuthContext'
 import { useStore } from '../store/StoreContext'
@@ -14,30 +14,31 @@ import { buildAssignedTaContact, buildLeaderContact } from '../data/privateChats
 import { initialsOf } from '../data/models'
 import { PATHS, VIEW_PATHS, type AppView } from './paths'
 
-import SignIn from '../pages/auth/SignIn'
-import ForgotPassword from '../pages/auth/ForgotPassword'
-import RoleSelection from '../pages/auth/RoleSelection'
-import BasicInfo from '../pages/auth/BasicInfo'
-import AcademicInfo from '../pages/auth/AcademicInfo'
-import Interests from '../pages/auth/Interests'
-import Review from '../pages/auth/Review'
-import Success from '../pages/auth/Success'
+const SignIn = lazy(() => import('../pages/auth/SignIn'))
+const ForgotPassword = lazy(() => import('../pages/auth/ForgotPassword'))
+const ResetPassword = lazy(() => import('../pages/auth/ResetPassword'))
+const RoleSelection = lazy(() => import('../pages/auth/RoleSelection'))
+const BasicInfo = lazy(() => import('../pages/auth/BasicInfo'))
+const AcademicInfo = lazy(() => import('../pages/auth/AcademicInfo'))
+const Interests = lazy(() => import('../pages/auth/Interests'))
+const Review = lazy(() => import('../pages/auth/Review'))
+const Success = lazy(() => import('../pages/auth/Success'))
 
-import Dashboard from '../pages/app/Dashboard'
-import SupervisorDashboard from '../pages/app/SupervisorDashboard'
-import CreateTeam from '../pages/app/CreateTeam'
-import JoinTeam from '../pages/app/JoinTeam'
-import TeamWorkspace from '../pages/app/TeamWorkspace'
-import Collaboration from '../pages/app/Collaboration'
-import Tasks from '../pages/app/Tasks'
-import CalendarView from '../pages/app/CalendarView'
-import Notifications from '../pages/app/Notifications'
-import FindSupervisors from '../pages/app/FindSupervisors'
-import ProjectIdea from '../pages/app/ProjectIdea'
-import MyProfile from '../pages/app/MyProfile'
-import SupervisorRequests from '../pages/app/SupervisorRequests'
-import DoctorTAChat from '../pages/app/DoctorTAChat'
-import SupervisorChats from '../pages/app/SupervisorChats'
+const Dashboard = lazy(() => import('../pages/app/Dashboard'))
+const SupervisorDashboard = lazy(() => import('../pages/app/SupervisorDashboard'))
+const CreateTeam = lazy(() => import('../pages/app/CreateTeam'))
+const JoinTeam = lazy(() => import('../pages/app/JoinTeam'))
+const TeamWorkspace = lazy(() => import('../pages/app/TeamWorkspace'))
+const Collaboration = lazy(() => import('../pages/app/Collaboration'))
+const Tasks = lazy(() => import('../pages/app/Tasks'))
+const CalendarView = lazy(() => import('../pages/app/CalendarView'))
+const Notifications = lazy(() => import('../pages/app/Notifications'))
+const FindSupervisors = lazy(() => import('../pages/app/FindSupervisors'))
+const ProjectIdea = lazy(() => import('../pages/app/ProjectIdea'))
+const MyProfile = lazy(() => import('../pages/app/MyProfile'))
+const SupervisorRequests = lazy(() => import('../pages/app/SupervisorRequests'))
+const DoctorTAChat = lazy(() => import('../pages/app/DoctorTAChat'))
+const SupervisorChats = lazy(() => import('../pages/app/SupervisorChats'))
 
 /** `onNavigate('tasks')` → navigate('/team/tasks') */
 function useViewNavigate() {
@@ -76,7 +77,31 @@ export function SignInPage() {
 
 export function ForgotPasswordPage() {
   const navigate = useNavigate()
-  return <ForgotPassword onBack={() => navigate(PATHS.signIn)} onVerified={() => navigate(PATHS.signIn)} />
+  return (
+    <ForgotPassword
+      onBack={() => navigate(PATHS.signIn)}
+      // The reset token travels in router state (memory/history only), never in the URL.
+      onVerified={({ email, resetToken }) => navigate(PATHS.resetPassword, { replace: true, state: { email, resetToken } })}
+    />
+  )
+}
+
+/** /reset-password — only reachable right after a verified reset code. */
+export function ResetPasswordPage() {
+  const navigate = useNavigate()
+  const location = useLocation()
+  const state = location.state as { email?: string; resetToken?: string } | null
+  const onDone = useCallback(() => navigate(PATHS.signIn, { replace: true }), [navigate])
+  if (!state?.resetToken) return <Navigate to={PATHS.forgotPassword} replace />
+  return (
+    <ResetPassword
+      resetToken={state.resetToken}
+      email={state.email}
+      onDone={onDone}
+      onRestart={() => navigate(PATHS.forgotPassword, { replace: true })}
+      onBack={() => navigate(PATHS.signIn)}
+    />
+  )
 }
 
 export function RoleSelectionPage() {

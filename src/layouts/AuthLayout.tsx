@@ -1,6 +1,8 @@
+import { Suspense } from 'react'
 import { Link, Outlet, useLocation } from 'react-router'
 import NetworkBackground from '../components/NetworkBackground'
 import Logo from '../components/Logo'
+import PageLoader from '../components/PageLoader'
 import ThemeToggle from '../components/ThemeToggle'
 import { useTheme } from '../context/ThemeContext'
 import { PATHS } from '../routes/paths'
@@ -10,6 +12,7 @@ import type { Screen } from '../types'
 const SCREEN_FOR_PATH: Record<string, Screen> = {
   [PATHS.signIn]: 'signin',
   [PATHS.forgotPassword]: 'forgot-email',
+  [PATHS.resetPassword]: 'reset-password',
   [PATHS.register]: 'role-selection',
   [PATHS.registerBasic]: 'register-basic',
   [PATHS.registerAcademic]: 'register-academic',
@@ -33,6 +36,11 @@ const PANEL_CONTENT: Record<Screen, { eyebrow: string; title: string; sub: strin
     eyebrow: 'Verify your identity',
     title: 'Check your\nemail.',
     sub: "We've sent a 6-digit code to your university email. Enter it to confirm your identity and reset your password.",
+  },
+  'reset-password': {
+    eyebrow: 'Secure your account',
+    title: 'Choose a new\npassword.',
+    sub: 'Pick a strong password you have not used before. Once it is saved, you can sign in with it right away.',
   },
   'role-selection': {
     eyebrow: 'Getting started',
@@ -309,7 +317,9 @@ export default function AuthLayout() {
         {/* Form content — keyed by URL so each page fades in */}
         <div className="ig-form-content">
           <div key={pathname} className="ig-form-inner ig-fade-in">
-            <Outlet />
+            <Suspense fallback={<PageLoader />}>
+              <Outlet />
+            </Suspense>
           </div>
         </div>
       </div>

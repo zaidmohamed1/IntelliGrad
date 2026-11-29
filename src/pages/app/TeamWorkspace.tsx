@@ -2,9 +2,11 @@ import { useState } from 'react'
 import type { AppView } from '../../routes/paths'
 import Avatar from '../../components/Avatar'
 import LifecycleTracker from '../../components/LifecycleTracker'
+import { TeamWorkspaceSkeleton } from '../../components/Skeleton'
 import { MAX_TEAM_SIZE, ROLE_TO_SECTION, SECTION_META, initialsOf, projectTypeMeta, type SectionKey, type Supervisor } from '../../data/models'
 import { useProfile } from '../../context/ProfileContext'
 import { useStore } from '../../store/StoreContext'
+import { ME } from '../../store/db'
 import { respondToJoinRequest } from '../../store/actions'
 import { nextStep } from '../../store/nextStep'
 import { getSupervisor, teamMembers, teamProgress, teamRequestStatus, timeAgo } from '../../store/selectors'
@@ -47,8 +49,9 @@ function SupervisorCard({ supervisor, role, status }: { supervisor?: Supervisor;
 
 export default function TeamWorkspace({ onNavigate }: Props) {
   const { openProfile } = useProfile()
-  const { db, team, stage, isLeader, projectIdea, run } = useStore()
+  const { db, isLoading, me, team, stage, isLeader, projectIdea, run } = useStore()
   const [tab, setTab] = useState<'overview' | 'members' | 'sections' | 'requests'>('overview')
+  if (isLoading) return <TeamWorkspaceSkeleton />
   if (!team || !stage) return null
 
   const members = teamMembers(db, team.id)
@@ -249,7 +252,7 @@ export default function TeamWorkspace({ onNavigate }: Props) {
               return (
                 <div key={m.id} style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '13px 0', borderBottom: i < members.length - 1 ? '1px solid var(--border-subtle)' : 'none' }}>
                   <button onClick={() => openProfile({ kind: 'member', id: m.id })} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, position: 'relative', flexShrink: 0, borderRadius: '50%' }}>
-                    <Avatar initials={m.avatar} size={38} color={meta.color} bg={meta.bg} />
+                    <Avatar initials={m.avatar} photoUrl={m.id === ME ? me.photoUrl : m.photoUrl} size={38} color={meta.color} bg={meta.bg} />
                     {m.online && <div style={{ position: 'absolute', bottom: 0, right: 0, width: 10, height: 10, background: '#16a34a', borderRadius: '50%', border: '2px solid var(--surface)', pointerEvents: 'none' }} />}
                   </button>
                   <button onClick={() => openProfile({ kind: 'member', id: m.id })} style={{ flex: 1, background: 'none', border: 'none', cursor: 'pointer', padding: 0, textAlign: 'left' }}>
@@ -287,11 +290,16 @@ export default function TeamWorkspace({ onNavigate }: Props) {
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   {secMembers.map(m => (
-                    <div key={m.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 10px', background: 'var(--surface-raised)', borderRadius: 8 }}>
-                      <Avatar initials={m.avatar} size={26} color={meta.color} bg={meta.bg} />
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => openProfile({ kind: 'member', id: m.id })}
+                      style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 10px', background: 'var(--surface-raised)', borderRadius: 8, border: 'none', cursor: 'pointer', width: '100%', textAlign: 'left' }}
+                    >
+                      <Avatar initials={m.avatar} photoUrl={m.id === ME ? me.photoUrl : m.photoUrl} size={26} color={meta.color} bg={meta.bg} />
                       <span style={{ fontSize: 12.5, fontWeight: 500, color: 'var(--text-primary)', flex: 1 }}>{m.name}</span>
                       {m.role === 'leader' && <span style={{ fontSize: 9, fontWeight: 700, padding: '1px 5px', borderRadius: 4, background: 'rgba(66,116,217,0.1)', color: '#4274D9' }}>LEADER</span>}
-                    </div>
+                    </button>
                   ))}
                   {secMembers.length === 0 && (
                     <div style={{ fontSize: 12, color: 'var(--text-muted)', textAlign: 'center', padding: '12px 0' }}>No members yet</div>

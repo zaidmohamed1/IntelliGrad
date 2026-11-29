@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import type { AppFormData } from '../../types'
 import Avatar from '../../components/Avatar'
+import { ChatMessagesSkeleton } from '../../components/Skeleton'
 import { ROLE_TO_SECTION, SECTION_META, initialsOf, type ChannelId } from '../../data/models'
 import { useStore } from '../../store/StoreContext'
 import { sendMessage } from '../../store/actions'
@@ -56,7 +57,7 @@ function formatDate(d: string) {
 }
 
 export default function Collaboration({ formData, isLeader, teamId, senderId = ME, assignedTaName, supervisorTeamName, supervisorContact, onBack, onChatWithContact, onChatWithAssignedTA }: Props) {
-  const { db, run } = useStore()
+  const { db, isLoading, run } = useStore()
   const team = getTeam(db, teamId)
   const members = teamMembers(db, teamId)
   // General + one channel per section the team has (from its project roles).
@@ -209,7 +210,9 @@ export default function Collaboration({ formData, isLeader, teamId, senderId = M
 
         {/* Messages */}
         <div style={{ flex: 1, overflowY: 'auto', padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 0 }}>
-          {grouped.map(({ date, msgs: dateMsgs }) => (
+          {isLoading ? (
+            <ChatMessagesSkeleton />
+          ) : grouped.map(({ date, msgs: dateMsgs }) => (
             <div key={date}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '12px 0' }}>
                 <div style={{ flex: 1, height: 1, background: 'var(--border-subtle)' }} />
@@ -220,17 +223,18 @@ export default function Collaboration({ formData, isLeader, teamId, senderId = M
                 const isMe = msg.senderId === senderId
                 const showAvatar = i === 0 || dateMsgs[i - 1]?.senderId !== msg.senderId
                 const memberMatch = members.find(m => m.id === msg.senderId)
-                const onAvatarClick = memberMatch && !isMe ? () => openProfile({ kind: 'member', id: memberMatch.id }) : undefined
+                const msgPhoto = isMe ? formData.profilePhotoUrl : memberMatch?.photoUrl
+                const onAvatarClick = memberMatch ? () => openProfile({ kind: 'member', id: memberMatch.id }) : undefined
                 return (
                   <div key={msg.id} style={{ display: 'flex', gap: 10, marginBottom: showAvatar ? 12 : 2, alignItems: 'flex-start' }}>
                     <div style={{ width: 36, flexShrink: 0 }}>
                       {showAvatar && (
                         onAvatarClick ? (
                           <button onClick={onAvatarClick} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, borderRadius: '50%' }}>
-                            <Avatar initials={msg.avatar} size={34} color="#7a8aaa" bg="var(--surface-alt)" />
+                            <Avatar initials={msg.avatar} photoUrl={msgPhoto} size={34} color={isMe ? '#4274D9' : '#7a8aaa'} bg={isMe ? 'rgba(66,116,217,0.12)' : 'var(--surface-alt)'} />
                           </button>
                         ) : (
-                          <Avatar initials={msg.avatar} size={34} color={isMe ? '#4274D9' : '#7a8aaa'} bg={isMe ? 'rgba(66,116,217,0.12)' : 'var(--surface-alt)'} />
+                          <Avatar initials={msg.avatar} photoUrl={msgPhoto} size={34} color={isMe ? '#4274D9' : '#7a8aaa'} bg={isMe ? 'rgba(66,116,217,0.12)' : 'var(--surface-alt)'} />
                         )
                       )}
                     </div>

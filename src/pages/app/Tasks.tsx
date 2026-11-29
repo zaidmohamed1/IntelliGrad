@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react'
-import { SECTION_META, type SectionKey, type Task } from '../../data/models'
+import { ALL_SECTIONS, SECTION_META, type SectionKey, type Task } from '../../data/models'
 import Button from '../../components/ui/Button'
 import Avatar from '../../components/Avatar'
+import { TeamWorkspaceSkeleton } from '../../components/Skeleton'
 import { useProfile } from '../../context/ProfileContext'
 import { useStore } from '../../store/StoreContext'
 import { createTask as createTaskAction, submitTask, updateTask } from '../../store/actions'
@@ -40,7 +41,7 @@ function formatSize(bytes: number) {
  */
 export default function Tasks() {
   const { openProfile } = useProfile()
-  const { db, team, me, isLeader, run } = useStore()
+  const { db, isLoading, team, me, isLeader, run } = useStore()
   const [filter, setFilter] = useState<Filter>('all')
   const [sectionFilter, setSectionFilter] = useState<'all' | SectionKey>('all')
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -52,6 +53,7 @@ export default function Tasks() {
   const [newTaskTitle, setNewTaskTitle] = useState('')
   const [newTaskDescription, setNewTaskDescription] = useState('')
   const [newTaskAssignee, setNewTaskAssignee] = useState('')
+  const [newTaskSection, setNewTaskSection] = useState<SectionKey>('uiux')
   const [newTaskPriority, setNewTaskPriority] = useState<'low' | 'medium' | 'high'>('medium')
   const [newTaskDeadline, setNewTaskDeadline] = useState('')
 
@@ -71,7 +73,7 @@ export default function Tasks() {
       description: newTaskDescription.trim(),
       assigneeId: member.id,
       assigneeName: member.name,
-      section: member.section,
+      section: newTaskSection,
       deadline: newTaskDeadline,
       priority: newTaskPriority,
       createdBy: me.name,
@@ -81,6 +83,7 @@ export default function Tasks() {
     setNewTaskTitle('')
     setNewTaskDescription('')
     setNewTaskAssignee('')
+    setNewTaskSection('uiux')
     setNewTaskDeadline('')
     setNewTaskPriority('medium')
     setShowCreate(false)
@@ -114,6 +117,8 @@ export default function Tasks() {
     setNote('')
   }
 
+
+  if (isLoading) return <TeamWorkspaceSkeleton />
 
   if (selectedTask) {
     const sm = STATUS_META[selectedTask.status]
@@ -251,12 +256,29 @@ export default function Tasks() {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
               <div>
                 <label className="ig-label">Assign To Member *</label>
-                <select className="ig-input" value={newTaskAssignee} onChange={e => setNewTaskAssignee(e.target.value)}>
+                <select
+                  className="ig-input"
+                  value={newTaskAssignee}
+                  onChange={e => {
+                    const id = e.target.value
+                    setNewTaskAssignee(id)
+                    const m = members.find(member => member.id === id)
+                    if (m) setNewTaskSection(m.section)
+                  }}
+                >
                   <option value="">Select member…</option>
                   {members.map(m => (
                     <option key={m.id} value={m.id}>
                       {m.name} ({m.section.toUpperCase()}) {m.id === ME ? '★ You' : ''}
                     </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="ig-label">Section / Department *</label>
+                <select className="ig-input" value={newTaskSection} onChange={e => setNewTaskSection(e.target.value as SectionKey)}>
+                  {ALL_SECTIONS.map(sec => (
+                    <option key={sec} value={sec}>{SECTION_META[sec].label}</option>
                   ))}
                 </select>
               </div>
@@ -364,7 +386,7 @@ export default function Tasks() {
                 className="ig-task-card"
               >
                 <div style={{ flexShrink: 0, marginTop: 2 }} onClick={e => { if (assignee) { e.stopPropagation(); openProfile({ kind: 'member', id: assignee.id }) } }}>
-                  {assignee ? <Avatar initials={assignee.avatar} size={30} color={sec.color} bg={sec.bg} /> : <div style={{ width: 30, height: 30, borderRadius: '50%', background: 'var(--surface-alt)' }} />}
+                  {assignee ? <Avatar initials={assignee.avatar} photoUrl={assignee.id === ME ? me.photoUrl : assignee.photoUrl} size={30} color={sec.color} bg={sec.bg} /> : <div style={{ width: 30, height: 30, borderRadius: '50%', background: 'var(--surface-alt)' }} />}
                 </div>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 4 }}>{task.title}</div>

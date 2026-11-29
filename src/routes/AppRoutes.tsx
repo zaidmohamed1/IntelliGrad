@@ -1,4 +1,6 @@
+import { Suspense } from 'react'
 import { Navigate, Route, Routes } from 'react-router'
+import PageLoader from '../components/PageLoader'
 import AuthLayout from '../layouts/AuthLayout'
 import AppShell from '../layouts/AppShell'
 import { StoreProvider } from '../store/StoreContext'
@@ -15,7 +17,8 @@ import * as P from './pageAdapters'
  */
 export default function AppRoutes() {
   return (
-    <Routes>
+    <Suspense fallback={<PageLoader fullScreen />}>
+      <Routes>
       <Route index element={<Navigate to={PATHS.dashboard} replace />} />
 
       {/* ── Signed-out pages ── */}
@@ -23,6 +26,7 @@ export default function AppRoutes() {
         <Route element={<AuthLayout />}>
           <Route path={PATHS.signIn} element={<P.SignInPage />} />
           <Route path={PATHS.forgotPassword} element={<P.ForgotPasswordPage />} />
+          <Route path={PATHS.resetPassword} element={<P.ResetPasswordPage />} />
           <Route path={PATHS.register} element={<P.RoleSelectionPage />} />
           <Route element={<RequireRegistrationRole />}>
             <Route path={PATHS.registerBasic} element={<P.BasicInfoPage />} />
@@ -85,6 +89,7 @@ export default function AppRoutes() {
       </Route>
 
       <Route path="*" element={<NotFound />} />
-    </Routes>
+      </Routes>
+    </Suspense>
   )
 }

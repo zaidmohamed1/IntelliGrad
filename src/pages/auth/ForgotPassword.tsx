@@ -1,14 +1,12 @@
 import { useState, useRef, useEffect } from 'react'
 import Button from '../../components/ui/Button'
 import Input from '../../components/ui/Input'
+import { AuthApiError, requestPasswordReset, verifyResetCode } from '../../services/authApi'
+import { isUniversityEmail, normalizeEmail, validateUniversityEmail } from '../../utils/validation'
 
 interface Props {
   onBack: () => void
-  onVerified: () => void
-}
-
-function isValidEmail(v: string) {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)
+  onVerified: (result: { email: string; resetToken: string }) => void
 }
 
 /* ── Step 1: Enter email ── */
@@ -16,18 +14,23 @@ function EmailStep({ onNext, onBack }: { onNext: (email: string) => void; onBack
   const [email, setEmail]     = useState('')
   const [touched, setTouched] = useState(false)
   const [loading, setLoading] = useState(false)
+  const [apiErr,  setApiErr]  = useState<string | null>(null)
 
-  const err = touched && !isValidEmail(email)
-    ? !email ? 'University email is required.' : 'Please enter a valid university email.'
-    : null
+  const err = touched ? validateUniversityEmail(email) : null
 
   const handleSend = async () => {
     setTouched(true)
-    if (!isValidEmail(email)) return
+    if (!isUniversityEmail(email)) return
     setLoading(true)
-    await new Promise(r => setTimeout(r, 1400))
-    setLoading(false)
-    onNext(email)
+    setApiErr(null)
+    try {
+      await requestPasswordReset(email)
+      onNext(normalizeEmail(email))
+    } catch (e) {
+      setApiErr(e instanceof AuthApiError ? e.message : 'Something went wrong. Please try again.')
+    } finally {
+      setLoading(false)
+    }
   }
 
   return (
@@ -59,10 +62,10 @@ function EmailStep({ onNext, onBack }: { onNext: (email: string) => void; onBack
           label="University Email"
           type="email"
           value={email}
-          onChange={setEmail}
+          onChange={v => { setEmail(v); setApiErr(null) }}
           onBlur={() => setTouched(true)}
-          error={err}
-          success={isValidEmail(email)}
+          error={err ?? apiErr}
+          success={isUniversityEmail(email)}
           placeholder="name@fci.edu.eg"
           autoComplete="email"
           hint="Enter the email address linked to your IntelliGrad account."
@@ -100,7 +103,7 @@ function EmailStep({ onNext, onBack }: { onNext: (email: string) => void; onBack
 const CODE_LEN = 6
 const RESEND_SECONDS = 60
 
-function CodeStep({ email, onVerified, onBack }: { email: string; onVerified: () => void; onBack: () => void }) {
+function CodeStep({ email, onVerified, onBack }: { email: string; onVerified: (resetToken: string) => void; onBack: () => void }) {
   const [digits,    setDigits]    = useState<string[]>(Array(CODE_LEN).fill(''))
   const [loading,   setLoading]   = useState(false)
   const [resending, setResending] = useState(false)
@@ -153,18 +156,15 @@ function CodeStep({ email, onVerified, onBack }: { email: string; onVerified: ()
     }
     setLoading(true)
     setError(null)
-    await new Promise(r => setTimeout(r, 1500))
-
-    /* simulate wrong code: anything starting with 0 fails */
-    if (digits[0] === '0') {
-      setError('Invalid code. Please check and try again, or request a new one.')
+    try {
+      const { resetToken } = await verifyResetCode(email, code)
+      setSuccess(true)
+      setTimeout(() => onVerified(resetToken), 1200)
+    } catch (e) {
+      setError(e instanceof AuthApiError ? e.message : 'Something went wrong. Please try again.')
+    } finally {
       setLoading(false)
-      return
     }
-
-    setLoading(false)
-    setSuccess(true)
-    setTimeout(onVerified, 1600)
   }
 
   const handleResend = async () => {
@@ -172,9 +172,14 @@ function CodeStep({ email, onVerified, onBack }: { email: string; onVerified: ()
     setDigits(Array(CODE_LEN).fill(''))
     setError(null)
     inputRefs.current[0]?.focus()
-    await new Promise(r => setTimeout(r, 1000))
-    setResending(false)
-    setTimer(RESEND_SECONDS)
+    try {
+      await requestPasswordReset(email)
+      setTimer(RESEND_SECONDS)
+    } catch (e) {
+      setError(e instanceof AuthApiError ? e.message : 'Could not resend the code. Please try again.')
+    } finally {
+      setResending(false)
+    }
   }
 
   if (success) {
@@ -382,7 +387,7 @@ export default function ForgotPassword({ onBack, onVerified }: Props) {
   return (
     <CodeStep
       email={email}
-      onVerified={onVerified}
+      onVerified={resetToken => onVerified({ email, resetToken })}
       onBack={onBack}
     />
   )

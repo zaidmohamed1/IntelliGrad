@@ -3,6 +3,8 @@ import Input from '../../components/ui/Input'
 import Button from '../../components/ui/Button'
 import Logo from '../../components/Logo'
 import type { AppFormData } from '../../types'
+import { isUniversityEmail, validateUniversityEmail } from '../../utils/validation'
+import { AuthApiError, signIn as signInRequest } from '../../services/authApi'
 
 interface Props {
   onRegister: () => void
@@ -10,10 +12,6 @@ interface Props {
   onSignIn?: () => void
   formData: AppFormData
   update: (patch: Partial<AppFormData>) => void
-}
-
-function isValidEmail(email: string) {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
 }
 
 export default function SignIn({ onRegister, onForgot, onSignIn }: Props) {
@@ -25,11 +23,7 @@ export default function SignIn({ onRegister, onForgot, onSignIn }: Props) {
   const [authError, setAuthError] = useState<string | null>(null)
   const [signedIn, setSignedIn] = useState(false)
 
-  const emailErr = touched.email
-    ? !email ? 'University email is required.'
-    : !isValidEmail(email) ? 'Please enter a valid university email (e.g. name@fci.edu.eg).'
-    : null
-    : null
+  const emailErr = touched.email ? validateUniversityEmail(email) : null
 
   const passErr = touched.password
     ? !password ? 'Password is required.'
@@ -37,7 +31,7 @@ export default function SignIn({ onRegister, onForgot, onSignIn }: Props) {
     : null
     : null
 
-  const formValid = isValidEmail(email) && password.length >= 4
+  const formValid = isUniversityEmail(email) && password.length >= 4
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -46,10 +40,10 @@ export default function SignIn({ onRegister, onForgot, onSignIn }: Props) {
 
     setLoading(true)
     setAuthError(null)
-    await new Promise(r => setTimeout(r, 1500))
-
-    if (password.toLowerCase() === 'wrongpassword') {
-      setAuthError('Invalid email or password. Please check your credentials and try again.')
+    try {
+      await signInRequest(email, password)
+    } catch (err) {
+      setAuthError(err instanceof AuthApiError ? err.message : 'Something went wrong. Please try again.')
       setLoading(false)
       return
     }
@@ -137,7 +131,7 @@ export default function SignIn({ onRegister, onForgot, onSignIn }: Props) {
             onChange={v => { setEmail(v); setAuthError(null) }}
             onBlur={() => setTouched(t => ({ ...t, email: true }))}
             error={emailErr}
-            success={isValidEmail(email)}
+            success={isUniversityEmail(email)}
             placeholder="name@fci.edu.eg"
             autoComplete="email"
             hint="Enter your official faculty email address."

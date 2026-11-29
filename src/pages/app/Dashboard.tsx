@@ -2,6 +2,7 @@ import type { AppFormData } from '../../types'
 import type { AppView } from '../../routes/paths'
 import Avatar from '../../components/Avatar'
 import LifecycleTracker from '../../components/LifecycleTracker'
+import { DashboardSkeleton } from '../../components/Skeleton'
 import { SECTION_META, initialsOf } from '../../data/models'
 import { useProfile } from '../../context/ProfileContext'
 import { useStore } from '../../store/StoreContext'
@@ -38,7 +39,9 @@ const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', '
 
 export default function Dashboard({ formData, firstName, onCreateTeam, onJoinTeam, onNavigate }: Props) {
   const { openProfile } = useProfile()
-  const { db, team, stage, isLeader, projectIdea } = useStore()
+  const { db, isLoading, me, team, stage, isLeader, projectIdea } = useStore()
+
+  if (isLoading) return <DashboardSkeleton />
 
   if (!team || !stage) {
     return <NoTeamDashboard firstName={firstName} formData={formData} onCreateTeam={onCreateTeam} onJoinTeam={onJoinTeam} onNavigate={onNavigate} />
@@ -213,7 +216,7 @@ export default function Dashboard({ formData, firstName, onCreateTeam, onJoinTea
                 return (
                   <button key={m.id} onClick={() => openProfile({ kind: 'member', id: m.id })} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 0', background: 'none', border: 'none', borderBottom: '1px solid var(--border-subtle)', cursor: 'pointer', textAlign: 'left' }}>
                     <span style={{ position: 'relative', flexShrink: 0 }}>
-                      <Avatar initials={m.avatar} size={30} color={sec.color} bg={sec.bg} />
+                      <Avatar initials={m.avatar} photoUrl={m.id === ME ? me.photoUrl : m.photoUrl} size={30} color={sec.color} bg={sec.bg} />
                       {m.online && <span style={{ position: 'absolute', bottom: 0, right: 0, width: 8, height: 8, background: '#16a34a', borderRadius: '50%', border: '2px solid var(--surface)' }} />}
                     </span>
                     <span style={{ flex: 1, minWidth: 0 }}>

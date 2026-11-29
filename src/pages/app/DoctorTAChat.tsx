@@ -1,8 +1,13 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
 import type { AppFormData } from '../../types'
 import { DOCTOR_PRIVATE_CHATS, TA_PRIVATE_CHATS } from '../../data/privateChats'
-import type { SupervisorContact, DoctorTAMessage } from '../../data/models'
+import { initialsOf, type SupervisorContact, type DoctorTAMessage } from '../../data/models'
+import { DEMO_DOCTOR_ID, DEMO_TA_ID } from '../../data/seed'
+import { useStore } from '../../store/StoreContext'
+import { getSupervisor } from '../../store/selectors'
 import Avatar from '../../components/Avatar'
+import { ChatMessagesSkeleton } from '../../components/Skeleton'
+import { emitSocketEvent, getSocket, type SocketDirectMessagePayload } from '../../services/socket'
 
 interface Props {
   formData: AppFormData
@@ -18,12 +23,14 @@ const ATTACH_ICONS: Record<string, string> = {
 
 // ── Single conversation pane ──────────────────────────────────────────────────
 function ConversationPane({
-  contact, myInitials, myName, myId, onBack,
+  contact, myInitials, myPhotoUrl, myName, myId, isLoading = false, onBack,
 }: {
   contact: SupervisorContact
   myInitials: string
+  myPhotoUrl?: string | null
   myName: string
   myId: 'doctor' | 'ta' | 'leader'
+  isLoading?: boolean
   onBack?: () => void
 }) {
   const [messages, setMessages] = useState<DoctorTAMessage[]>(contact.messages)
@@ -36,6 +43,19 @@ function ConversationPane({
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages, contact.id])
 
+  useEffect(() => {
+    const socket = getSocket()
+    if (!socket) return
+    const onDirectMessage = ({ contactId, message }: SocketDirectMessagePayload) => {
+      if (contactId !== contact.id) return
+      setMessages(prev => (prev.some(m => m.id === message.id) ? prev : [...prev, message]))
+    }
+    socket.on('message:new', onDirectMessage)
+    return () => {
+      socket.off('message:new', onDirectMessage)
+    }
+  }, [contact.id])
+
   const send = useCallback(() => {
     const text = input.trim()
     if (!text && pendingFiles.length === 0) return
@@ -46,22 +66,26 @@ function ConversationPane({
       pendingFiles.forEach((file, i) => {
         const ext = file.name.split('.').pop()?.toLowerCase() ?? 'doc'
         const typeMap: Record<string, string> = { pdf: 'pdf', png: 'image', jpg: 'image', jpeg: 'image', gif: 'image', mp4: 'video', mov: 'video', zip: 'zip', fig: 'figma', docx: 'doc', doc: 'doc' }
-        setMessages(prev => [...prev, {
+        const msg: DoctorTAMessage = {
           id: `msg-${Date.now()}-${i}`,
           senderId: myId,
           senderName: myName,
           content: i === 0 && text ? text : '',
           time, date, read: false,
           attachment: { name: file.name, type: typeMap[ext] ?? 'doc', size: file.size > 1048576 ? `${(file.size / 1048576).toFixed(1)} MB` : `${Math.round(file.size / 1024)} KB` },
-        }])
+        }
+        setMessages(prev => [...prev, msg])
+        emitSocketEvent('message:new', { contactId: contact.id, message: msg })
       })
       setPendingFiles([])
       if (fileInputRef.current) fileInputRef.current.value = ''
     } else {
-      setMessages(prev => [...prev, { id: `msg-${Date.now()}`, senderId: myId, senderName: myName, content: text, time, date, read: false }])
+      const msg: DoctorTAMessage = { id: `msg-${Date.now()}`, senderId: myId, senderName: myName, content: text, time, date, read: false }
+      setMessages(prev => [...prev, msg])
+      emitSocketEvent('message:new', { contactId: contact.id, message: msg })
     }
     setInput('')
-  }, [input, pendingFiles, myId, myName])
+  }, [input, pendingFiles, myId, myName, contact.id])
 
   const handleKey = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() }
@@ -103,7 +127,9 @@ function ConversationPane({
 
       {/* Messages */}
       <div style={{ flex: 1, overflowY: 'auto', padding: '16px 16px', display: 'flex', flexDirection: 'column', gap: 0 }}>
-        {grouped.map(({ date, msgs: dateMsgs }) => (
+        {isLoading ? (
+          <ChatMessagesSkeleton />
+        ) : grouped.map(({ date, msgs: dateMsgs }) => (
           <div key={date}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '12px 0' }}>
               <div style={{ flex: 1, height: 1, background: 'var(--border-subtle)' }} />
@@ -119,6 +145,7 @@ function ConversationPane({
                     {showAvatar && (
                       <Avatar
                         initials={isMe ? myInitials : contact.initials}
+                        photoUrl={isMe ? myPhotoUrl : undefined}
                         size={30}
                         color="#4274D9"
                         bg="rgba(66,116,217,0.12)"
@@ -285,12 +312,32 @@ function EmptyState({ label }: { label: string }) {
 
 // ── Main component ────────────────────────────────────────────────────────────
 export default function DoctorTAChat({ formData, directContact, onBack, directMyId, directMyName }: Props) {
+  const { db, isLoading } = useStore()
   const isDoctor = formData.role === 'doctor'
   const myId: 'doctor' | 'ta' | 'leader' = directMyId ?? (isDoctor ? 'doctor' : 'ta')
   const myName = directMyName ?? (formData.fullName || (isDoctor ? 'Doctor' : 'Teaching Assistant'))
   const myInitials = myName.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase() || (myId === 'leader' ? 'TL' : isDoctor ? 'DR' : 'TA')
 
-  const contacts = directContact ? [directContact] : isDoctor ? DOCTOR_PRIVATE_CHATS : TA_PRIVATE_CHATS
+  const demoDoctor = getSupervisor(db, DEMO_DOCTOR_ID)
+  const demoTa = getSupervisor(db, DEMO_TA_ID)
+
+  const baseContacts = directContact ? [directContact] : isDoctor ? DOCTOR_PRIVATE_CHATS : TA_PRIVATE_CHATS
+  const contacts = baseContacts.map(c => {
+    const updatedName = c.id === 'doc-d1' && demoDoctor ? demoDoctor.name : c.id === 'ta-t1' && demoTa ? demoTa.name : c.name
+    return {
+      ...c,
+      name: updatedName,
+      initials: initialsOf(updatedName),
+      messages: c.messages.map(m => ({
+        ...m,
+        senderName: m.senderId === 'doctor' && c.id !== 'doc-d5' && demoDoctor
+          ? demoDoctor.name
+          : m.senderId === 'ta' && c.id === 'ta-t1' && demoTa
+            ? demoTa.name
+            : m.senderName,
+      })),
+    }
+  })
   const [selectedId, setSelectedId] = useState<string | null>(directContact?.id ?? null)
   const [mobileShowConvo, setMobileShowConvo] = useState(false)
 
@@ -308,8 +355,10 @@ export default function DoctorTAChat({ formData, directContact, onBack, directMy
           key={selected.id}
           contact={selected}
           myInitials={myInitials}
+          myPhotoUrl={formData.profilePhotoUrl}
           myName={myName}
           myId={myId}
+          isLoading={isLoading}
           onBack={onBack}
         />
       </div>
@@ -330,8 +379,10 @@ export default function DoctorTAChat({ formData, directContact, onBack, directMy
             key={selected.id}
             contact={selected}
             myInitials={myInitials}
+            myPhotoUrl={formData.profilePhotoUrl}
             myName={myName}
             myId={myId}
+            isLoading={isLoading}
             onBack={() => { setMobileShowConvo(false); setSelectedId(null) }}
           />
         ) : (

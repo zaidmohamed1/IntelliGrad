@@ -6,6 +6,7 @@ export const PATHS = {
   // Public / auth
   signIn: '/signin',
   forgotPassword: '/forgot-password',
+  resetPassword: '/reset-password',
   register: '/register',
   registerBasic: '/register/basic',
   registerAcademic: '/register/academic',

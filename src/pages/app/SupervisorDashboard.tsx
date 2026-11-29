@@ -2,8 +2,10 @@ import { useState } from 'react'
 import type { AppFormData } from '../../types'
 import type { AppView } from '../../routes/paths'
 import Avatar from '../../components/Avatar'
-import { MAX_TEAMS_PER_SUPERVISOR, SECTION_META, type SupervisedTeamCard, type SupervisedTeamTask } from '../../data/models'
+import { DashboardSkeleton } from '../../components/Skeleton'
+import { ALL_SECTIONS, MAX_TEAMS_PER_SUPERVISOR, SECTION_META, type SectionKey, type SupervisedTeamCard, type SupervisedTeamTask } from '../../data/models'
 import { IDEA_STATUS_META as VALIDATION_META, PRIORITY_META, TASK_STATUS_META as STATUS_META } from '../../constants/status'
+import { useProfile } from '../../context/ProfileContext'
 import { useStore } from '../../store/StoreContext'
 import { createTask as createTaskAction, reviewTask, updateTask as updateTaskAction } from '../../store/actions'
 import { getSupervisor, supervisedTeams } from '../../store/selectors'
@@ -19,10 +21,12 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 
 // ── Team Detail ───────────────────────────────────────────────────────────────
 function TeamDetail({ team, role, supervisorName, onBack, onOpenChat, onOpenCalendar }: { team: SupervisedTeamCard; role: 'Doctor' | 'Teaching Assistant'; supervisorName: string; onBack: () => void; onOpenChat: (team: SupervisedTeamCard) => void; onOpenCalendar: () => void }) {
+  const { openProfile } = useProfile()
   const { run } = useStore()
   const [tab, setTab] = useState<'overview' | 'members' | 'tasks'>('overview')
   const [newTaskTitle, setNewTaskTitle] = useState('')
   const [newTaskAssignee, setNewTaskAssignee] = useState('')
+  const [newTaskSection, setNewTaskSection] = useState<SectionKey>('uiux')
   const [newTaskDeadline, setNewTaskDeadline] = useState('')
   const [newTaskPriority, setNewTaskPriority] = useState<'low' | 'medium' | 'high'>('medium')
   const tasks = team.tasks
@@ -47,13 +51,13 @@ function TeamDetail({ team, role, supervisorName, onBack, onOpenChat, onOpenCale
       description: '',
       assigneeId: member.id,
       assigneeName: member.name,
-      section: member.section,
+      section: newTaskSection,
       deadline: newTaskDeadline,
       priority: newTaskPriority,
       createdBy: supervisorName,
       createdByRole: role,
     })
-    setNewTaskTitle(''); setNewTaskAssignee(''); setNewTaskDeadline(''); setShowCreate(false)
+    setNewTaskTitle(''); setNewTaskAssignee(''); setNewTaskSection('uiux'); setNewTaskDeadline(''); setShowCreate(false)
   }
 
   const beginTaskUpdate = (task: SupervisedTeamTask) => {
@@ -200,7 +204,12 @@ function TeamDetail({ team, role, supervisorName, onBack, onOpenChat, onOpenCale
             {team.members.map((m, i) => {
               const sec = SECTION_META[m.section]
               return (
-                <div key={m.id} style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '12px 0', borderBottom: i < team.members.length - 1 ? '1px solid var(--border-subtle)' : 'none' }}>
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => openProfile({ kind: 'member', id: m.id })}
+                  style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '12px 0', border: 'none', borderBottom: i < team.members.length - 1 ? '1px solid var(--border-subtle)' : 'none', background: 'none', cursor: 'pointer', width: '100%', textAlign: 'left' }}
+                >
                   <div style={{ position: 'relative', flexShrink: 0 }}>
                     <Avatar initials={m.initials} size={38} color={sec.color} bg={sec.bg} />
                     {m.online && <div style={{ position: 'absolute', bottom: 0, right: 0, width: 10, height: 10, background: '#16a34a', borderRadius: '50%', border: '2px solid var(--surface)' }} />}
@@ -213,7 +222,7 @@ function TeamDetail({ team, role, supervisorName, onBack, onOpenChat, onOpenCale
                     <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{m.projectRole}</div>
                   </div>
                   <span style={{ fontSize: 11, fontWeight: 600, padding: '3px 9px', borderRadius: 6, background: sec.bg, color: sec.color, flexShrink: 0 }}>{sec.label}</span>
-                </div>
+                </button>
               )
             })}
           </div>
@@ -307,9 +316,24 @@ function TeamDetail({ team, role, supervisorName, onBack, onOpenChat, onOpenCale
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                   <div>
                     <label className="ig-label">Assign To *</label>
-                    <select className="ig-input" value={newTaskAssignee} onChange={e => setNewTaskAssignee(e.target.value)}>
+                    <select
+                      className="ig-input"
+                      value={newTaskAssignee}
+                      onChange={e => {
+                        const id = e.target.value
+                        setNewTaskAssignee(id)
+                        const m = team.members.find(member => member.id === id)
+                        if (m) setNewTaskSection(m.section)
+                      }}
+                    >
                       <option value="">Select member…</option>
                       {team.members.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="ig-label">Section / Department *</label>
+                    <select className="ig-input" value={newTaskSection} onChange={e => setNewTaskSection(e.target.value as SectionKey)}>
+                      {ALL_SECTIONS.map(sec => <option key={sec} value={sec}>{SECTION_META[sec].label}</option>)}
                     </select>
                   </div>
                   <div>
@@ -320,10 +344,10 @@ function TeamDetail({ team, role, supervisorName, onBack, onOpenChat, onOpenCale
                       <option value="high">High</option>
                     </select>
                   </div>
-                </div>
-                <div>
-                  <label className="ig-label">Deadline *</label>
-                  <input type="date" className="ig-input" value={newTaskDeadline} onChange={e => setNewTaskDeadline(e.target.value)} />
+                  <div>
+                    <label className="ig-label">Deadline *</label>
+                    <input type="date" className="ig-input" value={newTaskDeadline} onChange={e => setNewTaskDeadline(e.target.value)} />
+                  </div>
                 </div>
                 <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
                   <button onClick={() => setShowCreate(false)} style={{ padding: '8px 16px', background: 'var(--surface-alt)', border: '1px solid var(--border)', borderRadius: 8, cursor: 'pointer', fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>Cancel</button>
@@ -434,7 +458,8 @@ function TeamCard({ team, onClick }: { team: SupervisedTeamCard; onClick: () => 
 
 // ── Main component ────────────────────────────────────────────────────────────
 export default function SupervisorDashboard({ formData, onNavigate, onOpenChat, onOpenCalendar }: Props) {
-  const { db, supervisorId } = useStore()
+  const { db, isLoading, supervisorId } = useStore()
+  if (isLoading) return <DashboardSkeleton />
   const teams = supervisorId ? supervisedTeams(db, supervisorId) : []
   const supervisorName = getSupervisor(db, supervisorId)?.name ?? formData.fullName
   const [selectedId, setSelectedId] = useState<string | null>(null)
