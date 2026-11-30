@@ -2,9 +2,7 @@ import { useState } from 'react'
 import type { AppFormData } from '@/types'
 import type { AppView } from '../../routes/paths'
 import Avatar from '@/components/Avatar'
-import FileAttachment from '@/components/FileAttachment'
 import { DashboardSkeleton } from '@/components/Skeleton'
-import { attachmentType } from '@/services/files'
 import { ALL_SECTIONS, MAX_TEAMS_PER_SUPERVISOR, SECTION_META, type SectionKey, type SupervisedTeamCard, type SupervisedTeamTask } from '@/data/models'
 import { IDEA_STATUS_META as VALIDATION_META, PRIORITY_META, TASK_STATUS_META as STATUS_META } from '@/constants/status'
 import { useProfile } from '@/context/ProfileContext'
@@ -286,13 +284,10 @@ function TeamDetail({ team, role, supervisorName, onBack, onOpenChat, onOpenCale
                   <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-primary)', marginBottom: submission ? 9 : 3 }}>Submitted Work</div>
                   {submission ? (
                     <div>
-                      <FileAttachment
-                        file={submission.file}
-                        name={submission.fileName}
-                        size={`${submission.fileSize} · Uploaded ${submission.uploadedAt}`}
-                        type={attachmentType({ name: submission.fileName, type: submission.file?.mime })}
-                        style={{ marginTop: 0 }}
-                      />
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--brand-blue)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                        <div><div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text-primary)' }}>{submission.fileName}</div><div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{submission.fileSize} · Uploaded {submission.uploadedAt}</div></div>
+                      </div>
                       {submission.note && <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 9 }}>{submission.note}</div>}
                     </div>
                   ) : <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>No files have been uploaded for this task yet.</div>}

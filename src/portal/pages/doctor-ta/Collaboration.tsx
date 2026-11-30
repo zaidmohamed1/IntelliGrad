@@ -1,10 +1,8 @@
 import { useState, useRef, useEffect } from 'react'
 import type { AppFormData } from '@/types'
 import Avatar from '@/components/Avatar'
-import FileAttachment from '@/components/FileAttachment'
 import { ChatMessagesSkeleton } from '@/components/Skeleton'
-import { ROLE_TO_SECTION, SECTION_META, initialsOf, type Attachment, type ChannelId } from '@/data/models'
-import { attachmentType, FileError, formatBytes, uploadFile } from '@/services/files'
+import { ROLE_TO_SECTION, SECTION_META, initialsOf, type ChannelId } from '@/data/models'
 import { useStore } from '@/store/StoreContext'
 import { sendMessage } from '@/store/actions'
 import { ME } from '@/store/db'
@@ -45,6 +43,10 @@ const CHANNELS: { id: ChannelId; label: string; icon: string; desc: string }[] =
   { id: 'ai',       label: 'ai',       icon: '🤖', desc: 'AI team' },
 ]
 
+const ATTACH_ICONS: Record<string, string> = {
+  doc: '📄', figma: '🎨', image: '🖼️', video: '🎬', zip: '📦', pdf: '📕',
+}
+
 function formatDate(d: string) {
   const today = new Date().toISOString().slice(0, 10)
   const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10)
@@ -66,46 +68,26 @@ export default function Collaboration({ formData, isLeader, teamId, senderId = M
   const [input, setInput] = useState('')
   const messages = db.channels[teamId] ?? {}
   const [sidebarVisible, setSidebarVisible] = useState(true)
-  const [pendingFiles, setPendingFiles] = useState<File[]>([])
-  const [sending, setSending] = useState(false)
-  const [sendError, setSendError] = useState<string | null>(null)
-  const fileInputRef = useRef<HTMLInputElement>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
 
   const currentMessages = messages[activeChannel] || []
   const initials = formData.fullName.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase() || 'ST'
-  const canSend = !sending && (!!input.trim() || pendingFiles.length > 0)
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [activeChannel, messages])
 
-  const send = async () => {
-    if (!canSend) return
-    setSending(true)
-    setSendError(null)
-    try {
-      // Upload first, so the message only ever references real, stored files.
-      const attachments: Attachment[] = await Promise.all(pendingFiles.map(async f => {
-        const file = await uploadFile(f)
-        return { name: file.name, size: formatBytes(file.size), type: attachmentType(f), file }
-      }))
-      run(sendMessage, teamId, activeChannel, {
-        senderId,
-        senderName: formData.fullName || 'You',
-        avatar: initials,
-        content: input.trim(),
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        date: new Date().toISOString().slice(0, 10),
-        ...(attachments.length > 0 ? { attachments } : {}),
-      })
-      setInput('')
-      setPendingFiles([])
-    } catch (err) {
-      setSendError(err instanceof FileError ? err.message : 'The message could not be sent. Please try again.')
-    } finally {
-      setSending(false)
-    }
+  const send = () => {
+    if (!input.trim()) return
+    run(sendMessage, teamId, activeChannel, {
+      senderId,
+      senderName: formData.fullName || 'You',
+      avatar: initials,
+      content: input.trim(),
+      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      date: new Date().toISOString().slice(0, 10),
+    })
+    setInput('')
   }
 
   const activeMeta = activeChannel !== 'general' ? SECTION_META[activeChannel as SectionKey] : null
@@ -263,10 +245,15 @@ export default function Collaboration({ formData, isLeader, teamId, senderId = M
                           <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{msg.timestamp}</span>
                         </div>
                       )}
-                      {msg.content && <div style={{ fontSize: 13.5, color: 'var(--text-primary)', lineHeight: 1.55 }}>{msg.content}</div>}
-                      {msg.attachments && msg.attachments.map((att, ai) => (
-                        <div key={att.file?.id ?? `${att.name}-${ai}`}>
-                          <FileAttachment file={att.file} name={att.name} size={att.size} type={att.type} inlineImage />
+                      <div style={{ fontSize: 13.5, color: 'var(--text-primary)', lineHeight: 1.55 }}>{msg.content}</div>
+                      {msg.attachments && msg.attachments.map(att => (
+                        <div key={att.name} style={{ display: 'inline-flex', alignItems: 'center', gap: 7, marginTop: 6, padding: '7px 12px', background: 'var(--surface-alt)', border: '1.5px solid var(--border)', borderRadius: 8, fontSize: 12.5 }}>
+                          <span style={{ fontSize: 16 }}>{ATTACH_ICONS[att.type] || '📎'}</span>
+                          <div>
+                            <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{att.name}</div>
+                            <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{att.size}</div>
+                          </div>
+                          <button style={{ marginLeft: 8, background: 'none', border: 'none', cursor: 'pointer', color: 'var(--brand-blue)', fontSize: 11, fontWeight: 600, padding: 0 }}>Download</button>
                         </div>
                       ))}
                     </div>
@@ -280,27 +267,8 @@ export default function Collaboration({ formData, isLeader, teamId, senderId = M
 
         {/* Input */}
         <div style={{ padding: '10px 20px 14px', background: 'var(--surface)', borderTop: '1px solid var(--border-subtle)', flexShrink: 0 }}>
-          {pendingFiles.length > 0 && (
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
-              {pendingFiles.map((f, i) => (
-                <div key={`${f.name}-${i}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 10px', background: 'rgba(66,116,217,0.08)', border: '1px solid rgba(66,116,217,0.2)', borderRadius: 20, fontSize: 12, color: 'var(--text-primary)' }}>
-                  <span>{f.type.startsWith('image/') ? '🖼️' : '📎'}</span>
-                  <span style={{ maxWidth: 140, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.name}</span>
-                  <button type="button" aria-label={`Remove ${f.name}`} onClick={() => setPendingFiles(prev => prev.filter((_, j) => j !== i))} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, color: 'var(--text-muted)', display: 'flex', lineHeight: 1 }}>×</button>
-                </div>
-              ))}
-            </div>
-          )}
-          {sendError && <div style={{ fontSize: 12, color: 'var(--error)', marginBottom: 6 }}>{sendError}</div>}
           <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', background: 'var(--surface-alt)', border: '1.5px solid var(--border)', borderRadius: 10, padding: '8px 12px' }}>
-            <input
-              ref={fileInputRef}
-              type="file"
-              multiple
-              style={{ display: 'none' }}
-              onChange={e => { const files = Array.from(e.target.files ?? []); if (files.length) setPendingFiles(prev => [...prev, ...files]); e.target.value = '' }}
-            />
-            <button type="button" onClick={() => fileInputRef.current?.click()} title="Attach images or files" aria-label="Attach images or files" style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)', padding: 4, display: 'flex', flexShrink: 0 }}>
+            <button style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)', padding: 4, display: 'flex', flexShrink: 0 }}>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
             </button>
             <textarea
@@ -313,16 +281,15 @@ export default function Collaboration({ formData, isLeader, teamId, senderId = M
             />
             <button
               onClick={send}
-              disabled={!canSend}
-              aria-label={sending ? 'Sending…' : 'Send message'}
-              style={{ background: canSend ? 'var(--brand-blue)' : 'var(--surface-alt)', border: 'none', borderRadius: 7, cursor: canSend ? 'pointer' : 'not-allowed', padding: '6px 8px', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, transition: 'all 180ms ease' }}
+              disabled={!input.trim()}
+              style={{ background: input.trim() ? 'var(--brand-blue)' : 'var(--surface-alt)', border: 'none', borderRadius: 7, cursor: input.trim() ? 'pointer' : 'not-allowed', padding: '6px 8px', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, transition: 'all 180ms ease' }}
             >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={canSend ? '#fff' : 'var(--text-muted)'} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={input.trim() ? '#fff' : 'var(--text-muted)'} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                 <line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
               </svg>
             </button>
           </div>
-          <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 5 }}>{sending ? 'Uploading…' : 'Enter to send · Shift+Enter for new line · 📎 images & files up to 10 MB'}</div>
+          <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 5 }}>Enter to send · Shift+Enter for new line</div>
         </div>
       </div>
       </div>
