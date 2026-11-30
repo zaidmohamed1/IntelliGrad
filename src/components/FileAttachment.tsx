@@ -120,8 +120,11 @@ export default function FileAttachment({ file, name, size, type, inlineImage = f
   const thumb = useFileUrl(showThumb ? file : undefined)
 
   const activate = () => {
-    if (!file) return
     setError(null)
+    if (!file) {
+      setError(`“${name}” can't be opened: no file was uploaded for it (sample data).`)
+      return
+    }
     if (canPreview(file.mime)) setPreviewOpen(true)
     else downloadFile(file).catch(err => setError(errorText(err)))
   }
@@ -178,9 +181,12 @@ export default function FileAttachment({ file, name, size, type, inlineImage = f
           {body}
         </button>
       ) : (
-        <div style={{ ...chipStyle, opacity: 0.75 }} title="This is sample data; no file was uploaded.">{body}</div>
+        // Still clickable, so every displayed file responds; it explains why it can't be opened.
+        <button type="button" onClick={activate} title="This is sample data; no file was uploaded." style={{ ...chipStyle, opacity: 0.75, cursor: 'pointer' }}>
+          {body}
+        </button>
       )}
-      {error && <div style={{ fontSize: 11.5, color: 'var(--error)', marginTop: 4 }}>{error}</div>}
+      {error && <div role="alert" style={{ fontSize: 11.5, color: 'var(--error)', marginTop: 4 }}>{error}</div>}
       {preview}
     </div>
   )

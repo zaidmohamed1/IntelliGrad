@@ -62,7 +62,7 @@ export function updateStudentProfile(db: DB, student: Student, patch: Partial<Pi
 export function syncSupervisorAccount(
   db: DB,
   supervisorId: string,
-  patch: Partial<Pick<Supervisor, 'name' | 'department' | 'position' | 'email' | 'interests' | 'photoUrl'>>,
+  patch: Partial<Pick<Supervisor, 'name' | 'department' | 'position' | 'graduationYear' | 'email' | 'interests' | 'photoUrl'>>,
 ): DB {
   const existing = db.supervisors.find(s => s.id === supervisorId)
   if (!existing) return db
@@ -72,6 +72,7 @@ export function syncSupervisorAccount(
     ...(patch.name ? { name: patch.name } : {}),
     ...(patch.department ? { department: patch.department } : {}),
     ...(patch.position ? { position: patch.position } : {}),
+    ...(patch.graduationYear ? { graduationYear: patch.graduationYear } : {}),
     ...(patch.email ? { email: patch.email } : {}),
     ...(patch.interests && patch.interests.length > 0 ? { interests: patch.interests } : {}),
     ...(patch.photoUrl !== undefined ? { photoUrl: patch.photoUrl } : {}),
@@ -81,6 +82,7 @@ export function syncSupervisorAccount(
     nextSup.name === existing.name &&
     nextSup.department === existing.department &&
     nextSup.position === existing.position &&
+    nextSup.graduationYear === existing.graduationYear &&
     nextSup.email === existing.email &&
     nextSup.photoUrl === existing.photoUrl &&
     JSON.stringify(nextSup.interests) === JSON.stringify(existing.interests)

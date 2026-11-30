@@ -322,6 +322,7 @@ export default function MyProfile({ formData, isLeader, hasTeam, onNavigate }: P
           {formData.role === 'ta' && (
             <>
               <ReadOnlyField label="Position" value={formData.taPosition || 'Teaching Assistant'} />
+              <ReadOnlyField label="Graduation Year" value={formData.graduationYear || '—'} />
               <ReadOnlyField label="Department" value={formData.department || '—'} />
               <ReadOnlyField label="Email" value={formData.email || '—'} />
               <ReadOnlyField label="Assigned Teams" value="3 teams" />

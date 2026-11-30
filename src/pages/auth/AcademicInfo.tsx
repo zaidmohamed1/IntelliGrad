@@ -45,8 +45,8 @@ export default function AcademicInfo({ formData, update, onBack, onNext }: Props
     onNext()
   }
 
-  const currentYear = new Date().getFullYear()
-  const GRAD_YEARS = Array.from({ length: 10 }, (_, i) => String(currentYear + i - 3))
+  // TA graduation year: any year from 2000 to 2035, newest first.
+  const GRAD_YEARS = Array.from({ length: 2035 - 2000 + 1 }, (_, i) => String(2035 - i))
 
   const roleLabel = ROLE_LABELS[role]
 

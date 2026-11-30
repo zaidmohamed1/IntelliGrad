@@ -95,6 +95,8 @@ export interface Supervisor {
   type: 'doctor' | 'ta'
   department: string
   position: string
+  /** TA only: year they graduated, chosen at registration (2000–2035). */
+  graduationYear?: string
   interests: string[]
   bio: string
   /** Derived from the teams they supervise — see selectors.supervisorLoad */

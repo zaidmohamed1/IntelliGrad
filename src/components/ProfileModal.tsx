@@ -224,6 +224,7 @@ function SupervisorProfile({
       {/* Details */}
       <div style={{ marginBottom: 4 }}>
         {supervisor.email && <ProfileRow label="Email" value={supervisor.email} />}
+        {supervisor.type === 'ta' && supervisor.graduationYear && <ProfileRow label="Graduation Year" value={supervisor.graduationYear} />}
         {supervisor.officeHours && <ProfileRow label="Office Hours" value={supervisor.officeHours} />}
         <ProfileRow label="Slots" value={`${supervisor.projectsActive} / ${supervisor.projectsMax} active projects`} />
       </div>
